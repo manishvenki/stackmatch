@@ -1,8 +1,8 @@
-# StackMatch
+<div align="center">
 
 # StackMatch — AI Architecture & Project Planning Studio
 
-StackMatch is an AI-assisted product planning and architecture studio for founders, engineers, and product teams. It helps turn an early product idea into structured requirements, technology choices, architecture views, delivery roadmaps, and an executive blueprint.
+**Plan smarter. Choose better. Build with confidence.**
 
 An enterprise-grade software planning platform that turns natural-language product ideas into validated requirements, dynamic technology recommendations, 3-tier architectures, phased delivery roadmaps, and exportable engineering blueprints using live **OpenCode AI** inference.
 
@@ -16,24 +16,9 @@ An enterprise-grade software planning platform that turns natural-language produ
 
 [Live App](https://stackmatch-frontend.vercel.app) • [API Health](https://stackmatch-backend.vercel.app/api/v1/health) • [Documentation](#documentation) • [Architecture](#architecture) • [Quickstart](#quickstart--local-development) • [API Reference](docs/API_REFERENCE.md)
 
-- [Overview](#overview)
-- [Who it is for](#who-it-is-for)
-- [Capabilities](#capabilities)
-- [Product preview](#product-preview)
-- [Architecture](#architecture)
-- [Technology stack](#technology-stack)
-- [Repository layout](#repository-layout)
-- [Getting started](#getting-started)
-- [Environment configuration](#environment-configuration)
-- [Development commands](#development-commands)
-- [Build and tests](#build-and-tests)
-- [Deployment](#deployment)
-- [Feature implementation status](#feature-implementation-status)
-- [Security](#security)
-- [Contributing](#contributing)
-- [License](#license)
+</div>
 
-## Overview
+---
 
 ## Table of Contents
 
@@ -54,32 +39,20 @@ An enterprise-grade software planning platform that turns natural-language produ
 - [Documentation](#documentation)
 - [Contributing, Security & License](#contributing-security--license)
 
-- **Founders and creators** who need to shape an idea into a structured product brief.
-- **Students and aspiring developers** who want to understand how technologies fit together.
-- **Product managers and clients** who need a clearer scope to discuss with a delivery team.
-- **Engineers and technical leads** who want to accelerate early technical discovery and document architectural decisions.
+---
 
 ## Overview
 
 **StackMatch** bridges the communication gap between founders, product managers, students, and software engineering teams. Describe a software concept in plain English and StackMatch guides you through structured discovery, requirement scoping, live AI technology trade-off reasoning, architectural modeling, phased roadmap planning, and executive blueprint report generation.
 
-The exact behavior and availability of each capability should be verified in the target environment. A component existing in source code is not, by itself, evidence that its production workflow is operational.
+---
 
 ## Problem & Solution
 
 - **The Problem:** Early product concepts often stall in scattered notes, generic templates, and biased stack choices, causing costly architectural rewrites and misaligned freelancer/team expectations.
 - **The StackMatch Solution:** Every project runs through a centralized, server-side **OpenCode AI** orchestration engine backed by strict JSON schema validation, MongoDB persistence, plan versioning (`v1 -> v2`), verified user isolation, and automated email report delivery. Zero fabricated mock recommendations are substituted into user projects.
 
-| Area | Preview |
-|---|---|
-| Landing page | ![StackMatch landing page](docs/screenshots/landing-page.png) |
-| Dashboard | ![StackMatch dashboard](docs/screenshots/dashboard.png) |
-| Requirements planning | ![StackMatch requirements planning](docs/screenshots/project-planning.png) |
-| Technology evaluation | ![StackMatch technology evaluation](docs/screenshots/technology-stack.png) |
-| Architecture | ![StackMatch architecture view](docs/screenshots/architecture.png) |
-| Engineering blueprint | ![StackMatch blueprint](docs/screenshots/blueprint.png) |
-| PDF preview | ![StackMatch PDF preview](docs/screenshots/blueprint-pdf-preview.png) |
-| Planning discussion | ![StackMatch discussion interface](docs/screenshots/ai-chat-status.png) |
+---
 
 ## Core Features & Live AI Capabilities
 
@@ -156,7 +129,7 @@ Detailed diagrams and data model schemas live in [docs/ARCHITECTURE.md](docs/ARC
 | **Database** | MongoDB Atlas (`users`, `projects`, `projectplans`, `aigenerations`, `conversations`, `reports`, `invitations`, `emaillogs`) |
 | **DevOps & Hosting** | Vercel Serverless (`stackmatch-backend`, `stackmatch-frontend`), Docker, Docker Compose, Jenkins (`Jenkinsfile`) |
 
-Dependency badges and this table reflect checked-in manifests and source. They do not guarantee that all deployments use the same runtime versions or that external credentials are configured.
+---
 
 ## Repository Structure
 
@@ -186,7 +159,7 @@ stackmatch/
 └── .env.example
 ```
 
-## Getting started
+---
 
 ## Quickstart & Local Development
 
@@ -217,7 +190,7 @@ npm run dev
 
 For troubleshooting and separate service startup commands, see [docs/SETUP.md](docs/SETUP.md) and [docs/TESTING.md](docs/TESTING.md).
 
-### 1. Clone
+---
 
 ## Configuration Overview
 
@@ -237,7 +210,7 @@ OPENCODE_FAST_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
 
 Frontend production deployments set `VITE_API_BASE_URL=https://stackmatch-backend.vercel.app/api/v1` (never place server secrets in `VITE_*` variables).
 
-### 3. Configure environment files
+---
 
 ## Email & Security Workflows
 
