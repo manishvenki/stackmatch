@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { IconButton } from './IconButton';
 
@@ -19,6 +19,10 @@ export const Modal: React.FC<ModalProps> = ({
   children,
   maxWidth = 'md',
 }) => {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = `modal-title-${title.toLowerCase().replace(/[^a-z0-9]/g, '-')}`;
+  const descId = description ? `modal-desc-${title.toLowerCase().replace(/[^a-z0-9]/g, '-')}` : undefined;
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isOpen) onClose();
@@ -44,24 +48,32 @@ export const Modal: React.FC<ModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-[#111827]/40 backdrop-blur-xs transition-opacity animate-in fade-in"
+        className="fixed inset-0 bg-[#111827]/40 backdrop-blur-xs transition-opacity animate-in fade-in duration-150"
         onClick={onClose}
+        aria-hidden="true"
       />
 
       {/* Modal Dialog */}
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        className={`relative w-full ${maxWidthStyles[maxWidth]} bg-white rounded-xl border border-[#E5E7EB] shadow-2xl z-10 overflow-hidden transform transition-all animate-in zoom-in-95`}
+        aria-labelledby={titleId}
+        aria-describedby={descId}
+        className={`relative w-full ${maxWidthStyles[maxWidth]} bg-white rounded-2xl border border-[#E5E7EB] shadow-2xl z-10 overflow-hidden transform transition-all animate-in zoom-in-95 duration-150`}
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#E5E7EB]">
+        <div className="flex items-center justify-between px-6 py-4.5 border-b border-[#E5E7EB]">
           <div>
-            <h3 className="text-base font-semibold text-[#111827]">{title}</h3>
+            <h3 id={titleId} className="text-base font-bold text-[#111827] tracking-tight">
+              {title}
+            </h3>
             {description && (
-              <p className="text-xs text-[#687280] mt-0.5">{description}</p>
+              <p id={descId} className="text-xs text-[#687280] mt-0.5 leading-relaxed">
+                {description}
+              </p>
             )}
           </div>
           <IconButton ariaLabel="Close dialog" onClick={onClose} size="sm">

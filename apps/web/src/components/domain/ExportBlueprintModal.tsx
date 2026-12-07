@@ -22,7 +22,7 @@ export interface ExportBlueprintModalProps {
   technologies: Technology[];
   architectureNodes: ArchitectureNode[];
   roadmapPhases: RoadmapPhase[];
-  blueprint: ProjectBlueprint;
+  blueprint?: ProjectBlueprint | null;
   onNotifySuccess?: (msg: string) => void;
 }
 
@@ -105,8 +105,8 @@ export const ExportBlueprintModal: React.FC<ExportBlueprintModalProps> = ({
 
     if (selectedFormat === 'markdown') {
       const mdContent = `# ${project.name} — StackMatch Engineering Blueprint
-**Version:** ${blueprint.version || '1.0.0-PROPOSAL'}  
-**Generated Date:** ${blueprint.generatedDate || new Date().toLocaleDateString()}  
+**Version:** ${blueprint?.version || '1.0.0-PROPOSAL'}  
+**Generated Date:** ${blueprint?.generatedDate || new Date().toLocaleDateString()}  
 **Tagline:** Plan smarter. Choose better. Build with confidence.
 
 ---
@@ -209,7 +209,7 @@ ${p.deliverables.map((d) => `  - [${d.completed ? 'x' : ' '}] ${d.title}${d.prio
         meta: {
           generator: 'StackMatch Platform v2.0',
           exportedAt: new Date().toISOString(),
-          blueprintVersion: blueprint.version,
+          blueprintVersion: blueprint?.version || '1.0.0',
         },
         project,
         requirements,

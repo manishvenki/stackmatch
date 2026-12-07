@@ -5,10 +5,7 @@ export interface IMessageSubdocument {
   role: 'user' | 'assistant' | 'system';
   content: string;
   timestamp: string;
-  metadata?: {
-    suggestedResponses?: string[];
-    stage?: string;
-  };
+  metadata?: Record<string, any>;
 }
 
 export interface IConversationDocument extends Document {
@@ -25,10 +22,7 @@ const MessageSchema = new Schema<IMessageSubdocument>(
     role: { type: String, enum: ['user', 'assistant', 'system'], required: true },
     content: { type: String, required: true },
     timestamp: { type: String, required: true },
-    metadata: {
-      suggestedResponses: [{ type: String }],
-      stage: { type: String },
-    },
+    metadata: { type: Schema.Types.Mixed },
   },
   { _id: false }
 );

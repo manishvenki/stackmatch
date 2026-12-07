@@ -22,6 +22,13 @@ export interface IProjectDocument extends Document {
     assumptions?: string[];
     userRoles?: string[];
   };
+  collaborators?: Array<{
+    userId?: string;
+    email: string;
+    name?: string;
+    role: 'editor' | 'viewer';
+    joinedAt: string;
+  }>;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -57,6 +64,15 @@ const ProjectSchema = new Schema<IProjectDocument>(
       assumptions: [{ type: String }],
       userRoles: [{ type: String }],
     },
+    collaborators: [
+      {
+        userId: { type: String },
+        email: { type: String, lowercase: true, trim: true },
+        name: { type: String },
+        role: { type: String, enum: ['editor', 'viewer'], default: 'editor' },
+        joinedAt: { type: String },
+      },
+    ],
   },
   { timestamps: true }
 );

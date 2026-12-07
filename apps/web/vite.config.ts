@@ -8,7 +8,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
-      '@stackmatch/types': path.resolve(__dirname, '../../packages/types/src')
+      '@stackmatch/types': path.resolve(__dirname, './src/types')
     }
   },
   server: {

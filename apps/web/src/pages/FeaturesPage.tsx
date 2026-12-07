@@ -32,8 +32,8 @@ export const FeaturesPage: React.FC<FeaturesPageProps> = ({
     {
       icon: MessageSquare,
       title: 'AI Discussion Studio',
-      badge: 'Live Engine',
-      description: 'Engage in natural-language architectural scoping powered by Google Gemini AI. The studio analyzes your problem statement, target users, and technical constraints, automatically extracting requirements.',
+      badge: 'Live SSE Stream',
+      description: 'Engage in natural-language architectural scoping powered by live OpenCode AI inference. The studio streams contextual guidance and extracts requirements, constraints, and target users directly from your prompt.',
     },
     {
       icon: FileText,
@@ -44,8 +44,8 @@ export const FeaturesPage: React.FC<FeaturesPageProps> = ({
     {
       icon: Cpu,
       title: 'Technology Stack Recommendation',
-      badge: 'Suitability Scoring',
-      description: 'Receive evaluated frontend, backend, database, and infrastructure selections complete with adoption rationale, suitability scoring, and authentic vector brand logos.',
+      badge: 'Live AI Inference',
+      description: 'Receive dynamic frontend, backend, database, authentication, cloud, and DevOps recommendations complete with pros, limitations, complexity, cost considerations, and vector brand logos.',
     },
     {
       icon: Layers,

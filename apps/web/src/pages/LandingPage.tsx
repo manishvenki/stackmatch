@@ -139,10 +139,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     <StackMatchLogo variant="mark" size="sm" />
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-bold text-[#111827]">College Food Ordering Platform</span>
-                      <span className="text-[10px] font-bold uppercase tracking-wider bg-[#DCFCE7] text-[#16A34A] px-2 py-0.5 rounded-full border border-[#BBF7D0]">
-                        Verified Scope
+                      <span className="text-[10px] font-bold uppercase tracking-wider bg-[#EFF6FF] text-[#2563EB] px-2 py-0.5 rounded-full border border-[#BFDBFE]">
+                        Interactive Sample
                       </span>
                     </div>
                     <span className="text-[11px] text-[#687280]">
@@ -165,7 +165,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
 
               {/* Studio Interactive Tab Bar */}
-              <div className="bg-white border-b border-[#E5E7EB] px-4 sm:px-8 flex items-center gap-2 overflow-x-auto no-scrollbar">
+              <div role="tablist" aria-label="Interactive showcase preview tabs" className="bg-white border-b border-[#E5E7EB] px-4 sm:px-8 flex items-center gap-2 overflow-x-auto no-scrollbar">
                 {[
                   { id: 'requirements', label: '1. Scoped Requirements', icon: <Layers className="w-3.5 h-3.5" /> },
                   { id: 'stack', label: '2. Tech Stack Scores', icon: <Cpu className="w-3.5 h-3.5" /> },
@@ -175,6 +175,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 ].map((tab) => (
                   <button
                     key={tab.id}
+                    role="tab"
+                    aria-selected={heroActiveTab === tab.id}
                     onClick={() => setHeroActiveTab(tab.id as any)}
                     className={`inline-flex items-center gap-1.5 px-3.5 py-3 text-xs font-bold whitespace-nowrap border-b-2 transition-all cursor-pointer ${
                       heroActiveTab === tab.id
@@ -195,9 +197,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <div className="space-y-3 animate-in fade-in duration-200">
                     <div className="flex items-center justify-between pb-2 border-b border-[#F3F4F6]">
                       <span className="text-xs font-bold text-[#111827]">
-                        7 Scoped Agile Requirements & Acceptance Criteria
+                        Sample Showcase — Agile Requirements &amp; Acceptance Criteria
                       </span>
-                      <span className="text-[11px] text-[#2563EB] font-semibold">100% Scoped via AI</span>
+                      <span className="text-[11px] text-[#2563EB] font-semibold">Showcase Preview</span>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
@@ -492,13 +494,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center mb-4">
                   <Cpu className="w-5 h-5" />
                 </div>
-                <h4 className="text-base font-bold text-[#111827]">Algorithmic Tech Suitability Scoring</h4>
+                <h4 className="text-base font-bold text-[#111827]">OpenCode AI Stack Reasoning</h4>
                 <p className="text-xs text-[#687280] leading-relaxed mt-1.5">
-                  Objective match scores evaluated against your project complexity, budget profile, scalability goals, and team learning curves.
+                  Live AI evaluations comparing frontend, backend, database, auth, cloud, and DevOps technologies with trade-offs tailored to your requirements.
                 </p>
               </div>
               <div className="pt-3 border-t border-[#F3F4F6] text-[11px] font-semibold text-[#2563EB]">
-                Objective Trade-off Matrices →
+                Live Trade-Off Reasoning →
               </div>
             </div>
 

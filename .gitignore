@@ -49,3 +49,12 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+
+# Vercel & Temporary Verification Artifacts
+.vercel/
+landing-desktop.png
+landing-loader.png
+landing-mobile.png
+blueprint-export-verified.pdf
+docs/screenshots/google chrome_*.png
+docs/screenshots/microsoft edge_*.png

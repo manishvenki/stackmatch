@@ -1,5 +1,5 @@
 import mongoose, { Schema, Document } from 'mongoose';
-import { ProjectBlueprint } from '../../../packages/types/src/index';
+import { ProjectBlueprint } from '../types/index';
 
 export interface IBlueprintDocument extends Document {
   projectId: string;

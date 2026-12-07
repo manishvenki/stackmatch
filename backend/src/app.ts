@@ -3,8 +3,12 @@ import cors from 'cors';
 import mongoose from 'mongoose';
 import authRoutes from './routes/authRoutes';
 import projectRoutes from './routes/projectRoutes';
+import invitationRoutes from './routes/invitationRoutes';
+import reportRoutes from './routes/reportRoutes';
 import { errorHandler } from './middleware/errorHandler';
 import { config } from './config/environment';
+import { emailService } from './services/emailService';
+import { openCodeAiService } from './services/openCodeAiService';
 
 // Cached database connection promise for serverless environments (e.g. Vercel)
 let dbConnectionPromise: Promise<typeof mongoose> | null = null;
@@ -46,11 +50,17 @@ export const createApp = (): Express => {
       }
       const params = new URLSearchParams();
       for (const [key, val] of Object.entries(req.query)) {
-        if (typeof val === 'string') params.append(key, val);
+        if (Array.isArray(val)) {
+          for (const item of val) {
+            if (typeof item === 'string') params.append(key, item);
+          }
+        } else if (typeof val === 'string') {
+          params.append(key, val);
+        }
       }
       const qs = params.toString();
       req.url = qs ? `${routeParam}?${qs}` : routeParam;
-    } else if (matchedPath && (req.url.startsWith('/backend/src/app') || req.url.startsWith('/src/app'))) {
+    } else if (matchedPath && (req.url.startsWith('/backend/src/app') || req.url.startsWith('/src/app') || req.url.startsWith('/api/index'))) {
       req.url = matchedPath;
     }
     next();
@@ -75,7 +85,7 @@ export const createApp = (): Express => {
     'http://localhost:3000',
     'http://127.0.0.1:5173',
     'http://127.0.0.1:5174',
-    ...(config.clientUrl ? [config.clientUrl] : [])
+    ...(config.clientUrl ? config.clientUrl.split(',').map((u) => u.trim()) : [])
   ];
 
   const isOriginAllowed = (origin: string): boolean => {
@@ -84,7 +94,7 @@ export const createApp = (): Express => {
     }
     // Allow Vercel preview deployments for StackMatch
     if (
-      origin.startsWith('https://stackmatch-') &&
+      (origin.startsWith('https://stackmatch-') || origin.startsWith('https://stackmatch.')) &&
       origin.endsWith('.vercel.app')
     ) {
       return true;
@@ -109,7 +119,7 @@ export const createApp = (): Express => {
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin', 'Idempotency-Key'],
     exposedHeaders: ['Content-Range', 'X-Content-Range'],
     maxAge: 86400,
     optionsSuccessStatus: 204
@@ -143,30 +153,68 @@ export const createApp = (): Express => {
       service: 'StackMatch Backend API',
       status: 'online',
       version: '1.0.0',
+      database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
       timestamp: new Date().toISOString(),
       endpoints: {
         health: '/health',
         apiHealth: '/api/v1/health',
         auth: '/api/v1/auth',
-        projects: '/api/v1/projects'
+        projects: '/api/v1/projects',
+        reports: '/api/v1/reports'
       }
     });
   });
 
   // Health checks
-  app.get('/health', (req, res) => {
+  app.get('/health', async (req, res) => {
+    const verifySmtp = req.query.verifySmtp === 'true';
+    const verifyAi = req.query.verifyAi === 'true';
+    const emailHealth = verifySmtp ? await emailService.verifyConnection() : emailService.getHealthStatus();
+    const aiHealth = verifyAi
+      ? await openCodeAiService.checkHealth()
+      : {
+          configured: openCodeAiService.isConfigured(),
+          provider: openCodeAiService.getProviderName(),
+          primaryModel: openCodeAiService.getPrimaryModel(),
+          fastModel: openCodeAiService.getFastModel(),
+        };
     res.json({
       status: 'ok',
       service: 'stackmatch-backend',
+      database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
+      email: {
+        configured: emailHealth.configured,
+        provider: emailHealth.provider,
+        verified: emailHealth.verified,
+      },
+      ai: aiHealth,
       timestamp: new Date().toISOString()
     });
   });
 
-  app.get('/api/v1/health', (req, res) => {
+  app.get('/api/v1/health', async (req, res) => {
+    const verifySmtp = req.query.verifySmtp === 'true';
+    const verifyAi = req.query.verifyAi === 'true';
+    const emailHealth = verifySmtp ? await emailService.verifyConnection() : emailService.getHealthStatus();
+    const aiHealth = verifyAi
+      ? await openCodeAiService.checkHealth()
+      : {
+          configured: openCodeAiService.isConfigured(),
+          provider: openCodeAiService.getProviderName(),
+          primaryModel: openCodeAiService.getPrimaryModel(),
+          fastModel: openCodeAiService.getFastModel(),
+        };
     res.json({
       status: 'ok',
       service: 'stackmatch-backend',
       version: '1.0.0',
+      database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
+      email: {
+        configured: emailHealth.configured,
+        provider: emailHealth.provider,
+        verified: emailHealth.verified,
+      },
+      ai: aiHealth,
       timestamp: new Date().toISOString()
     });
   });
@@ -174,6 +222,8 @@ export const createApp = (): Express => {
   // API Routes
   app.use('/api/v1/auth', authRoutes);
   app.use('/api/v1/projects', projectRoutes);
+  app.use('/api/v1/invitations', invitationRoutes);
+  app.use('/api/v1/reports', reportRoutes);
 
   // 404 Catch-all
   app.use((req, res) => {

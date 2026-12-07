@@ -6,6 +6,7 @@ export interface BadgeProps {
   size?: 'sm' | 'md';
   className?: string;
   icon?: React.ReactNode;
+  withDot?: boolean;
 }
 
 export const Badge: React.FC<BadgeProps> = ({
@@ -14,9 +15,10 @@ export const Badge: React.FC<BadgeProps> = ({
   size = 'sm',
   className = '',
   icon,
+  withDot = false,
 }) => {
   const sizeStyles = {
-    sm: 'text-xs px-2 py-0.5 gap-1',
+    sm: 'text-xs px-2 py-0.5 gap-1.5',
     md: 'text-xs px-2.5 py-1 gap-1.5 font-medium',
   };
 
@@ -29,12 +31,24 @@ export const Badge: React.FC<BadgeProps> = ({
     highlight: 'bg-[#111827] text-white border border-[#111827]',
   };
 
+  const dotColors = {
+    neutral: 'bg-[#6B7280]',
+    success: 'bg-[#16A34A]',
+    warning: 'bg-[#D97706]',
+    danger: 'bg-[#DC2626]',
+    info: 'bg-[#2563EB]',
+    highlight: 'bg-white',
+  };
+
   return (
     <span
-      className={`inline-flex items-center rounded-md font-medium tracking-tight ${sizeStyles[size]} ${variantStyles[variant]} ${className}`}
+      className={`inline-flex items-center rounded-md font-semibold tracking-tight transition-colors ${sizeStyles[size]} ${variantStyles[variant]} ${className}`}
     >
-      {icon && <span className="inline-flex shrink-0">{icon}</span>}
-      {children}
+      {withDot && (
+        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColors[variant]}`} aria-hidden="true" />
+      )}
+      {icon && <span className="inline-flex shrink-0" aria-hidden="true">{icon}</span>}
+      <span>{children}</span>
     </span>
   );
 };

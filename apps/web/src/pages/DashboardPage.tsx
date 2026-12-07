@@ -17,33 +17,44 @@ import {
   Trash2,
   MessageSquare,
   FileCheck,
+  MailCheck,
+  MailWarning,
+  RefreshCw,
+  FileText,
 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
-import { Project, User, ProjectStatus } from '../types';
+import { Project, ProjectReport, User, ProjectStatus } from '../types';
 
 export interface DashboardPageProps {
   currentUser: User | null;
   projects: Project[];
+  reports?: ProjectReport[];
   onSelectProject: (projectId: string) => void;
   onNewProject: () => void;
   onEditProject?: (project: Project) => void;
   onDeleteProject?: (project: Project) => void;
   onContinueChat: (project: Project) => void;
   onNavigateConnect?: () => void;
+  onViewReport?: (reportId: string) => void;
+  onRetryReportNotification?: (reportId: string) => Promise<void>;
 }
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({
   currentUser,
   projects,
+  reports = [],
   onSelectProject,
   onNewProject,
   onEditProject,
   onDeleteProject,
   onContinueChat,
   onNavigateConnect,
+  onViewReport,
+  onRetryReportNotification,
 }) => {
+  const [retryingReportId, setRetryingReportId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | ProjectStatus>('all');
   const [sortBy, setSortBy] = useState<'recent' | 'name'>('recent');
@@ -61,6 +72,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     planning: 'Architecture & Stack',
     finalize: 'Complete Blueprint Ready',
   };
+
+  const mostRecentProject = React.useMemo(() => {
+    if (projects.length === 0) return null;
+    return [...projects].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())[0];
+  }, [projects]);
+
+  const emailedReportsCount = React.useMemo(
+    () => reports.filter((r) => r.notificationStatus === 'sent').length,
+    [reports]
+  );
 
   const filteredProjects = projects
     .filter((proj) => {
@@ -111,7 +132,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </div>
         </div>
 
-        {/* Real Summary Bar */}
+        {/* Real Summary Bar (100% DB-backed metrics) */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className="bg-white p-4 rounded-xl border border-[#E5E7EB] shadow-2xs">
             <span className="text-[11px] font-semibold text-[#687280] block">Active Projects</span>
@@ -121,21 +142,26 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           <div className="bg-white p-4 rounded-xl border border-[#E5E7EB] shadow-2xs">
             <span className="text-[11px] font-semibold text-[#687280] block">Latest Stage</span>
             <span className="text-sm font-bold text-[#111827] mt-2 block truncate">
-              {projects.length > 0 ? stageLabels[projects[0].currentStage] : 'None'}
+              {mostRecentProject ? stageLabels[mostRecentProject.currentStage] : 'None yet'}
             </span>
+          </div>
+
+          <div className="bg-white p-4 rounded-xl border border-[#E5E7EB] shadow-2xs">
+            <span className="text-[11px] font-semibold text-[#687280] block">Saved Reports</span>
+            <div className="flex items-baseline gap-2 mt-1">
+              <span className="text-2xl font-bold text-[#111827]">{reports.length}</span>
+              {reports.length > 0 && (
+                <span className="text-[11px] font-medium text-[#16A34A]">
+                  {emailedReportsCount} emailed
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="bg-white p-4 rounded-xl border border-[#E5E7EB] shadow-2xs">
             <span className="text-[11px] font-semibold text-[#687280] block">AI Engine</span>
             <span className="text-sm font-bold text-[#16A34A] mt-2 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-[#16A34A]" /> Ready for Scoping
-            </span>
-          </div>
-
-          <div className="bg-white p-4 rounded-xl border border-[#E5E7EB] shadow-2xs">
-            <span className="text-[11px] font-semibold text-[#687280] block">Marketplace Hub</span>
-            <span className="text-sm font-bold text-[#D97706] mt-2 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-[#D97706]" /> Connect (Soon)
+              <span className="w-2 h-2 rounded-full bg-[#16A34A]" aria-hidden="true" /> OpenCode Live AI
             </span>
           </div>
         </div>
@@ -160,22 +186,27 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           {projects.length > 0 && (
             <div className="bg-white p-3 rounded-xl border border-[#E5E7EB] flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 shadow-2xs">
               <div className="relative flex-1 max-w-md">
-                <Search className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
+                <label htmlFor="dashboard-project-search" className="sr-only">
+                  Search projects
+                </label>
+                <Search className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
                 <input
+                  id="dashboard-project-search"
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search projects by name, description, category..."
-                  className="w-full pl-9 pr-3.5 py-1.5 text-xs rounded-lg border border-[#D1D5DB] focus:outline-none focus:ring-2 focus:ring-[#111827] transition-subtle"
+                  className="w-full pl-9 pr-3.5 py-2 text-xs rounded-lg border border-[#D1D5DB] focus:outline-none focus:ring-2 focus:ring-[#111827] transition-subtle"
                 />
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold text-[#687280] hidden sm:inline">Status:</span>
                 <select
+                  aria-label="Filter projects by status"
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value as any)}
-                  className="px-2.5 py-1.5 text-xs rounded-lg border border-[#D1D5DB] bg-white text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#111827] cursor-pointer"
+                  className="px-2.5 py-2 text-xs rounded-lg border border-[#D1D5DB] bg-white text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#111827] cursor-pointer"
                 >
                   <option value="all">All Statuses</option>
                   <option value="draft">Draft Idea</option>
@@ -184,9 +215,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 </select>
 
                 <select
+                  aria-label="Sort projects"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as any)}
-                  className="px-2.5 py-1.5 text-xs rounded-lg border border-[#D1D5DB] bg-white text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#111827] cursor-pointer"
+                  className="px-2.5 py-2 text-xs rounded-lg border border-[#D1D5DB] bg-white text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#111827] cursor-pointer"
                 >
                   <option value="recent">Recently Updated</option>
                   <option value="name">Project Name (A-Z)</option>
@@ -317,6 +349,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         variant="ghost"
                         size="sm"
                         onClick={() => onContinueChat(proj)}
+                        aria-label={`Continue AI chat for ${proj.name}`}
                         className="text-xs h-8"
                       >
                         AI Chat
@@ -326,6 +359,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         size="sm"
                         rightIcon={<ArrowRight className="w-3 h-3" />}
                         onClick={() => onSelectProject(proj.id)}
+                        aria-label={`View plan for ${proj.name}`}
                         className="text-xs h-8 font-semibold"
                       >
                         View Plan
@@ -337,6 +371,86 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </div>
           )}
         </div>
+
+        {/* Generated Reports & Email Notification History */}
+        {reports.length > 0 && (
+          <div className="space-y-3">
+            <div>
+              <h2 className="text-lg font-bold text-[#111827]">Generated Reports</h2>
+              <p className="text-xs text-[#687280]">
+                Saved architectural blueprint reports and automatic email notification status.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {reports.map((rep) => (
+                <div
+                  key={rep.id}
+                  className="bg-white rounded-xl border border-[#E5E7EB] p-4 shadow-2xs flex flex-col justify-between gap-3"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <FileText className="w-4 h-4 text-[#2563EB] shrink-0" />
+                        <h3 className="text-sm font-bold text-[#111827] truncate">{rep.title}</h3>
+                      </div>
+                      <p className="text-[11px] text-[#687280] mt-1">
+                        Completed {rep.completedAt ? new Date(rep.completedAt).toLocaleString() : new Date(rep.createdAt).toLocaleString()}
+                      </p>
+                    </div>
+                    <Badge
+                      variant={
+                        rep.notificationStatus === 'sent'
+                          ? 'success'
+                          : rep.notificationStatus === 'failed'
+                          ? 'warning'
+                          : 'neutral'
+                      }
+                    >
+                      {rep.notificationStatus === 'sent'
+                        ? 'Email Sent'
+                        : rep.notificationStatus === 'failed'
+                        ? 'Email Failed'
+                        : 'Pending'}
+                    </Badge>
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#F3F4F6]">
+                    {rep.notificationStatus !== 'sent' && onRetryReportNotification && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        isLoading={retryingReportId === rep.id}
+                        leftIcon={<RefreshCw className="w-3 h-3" />}
+                        onClick={async () => {
+                          setRetryingReportId(rep.id);
+                          try {
+                            await onRetryReportNotification(rep.id);
+                          } finally {
+                            setRetryingReportId(null);
+                          }
+                        }}
+                        className="text-xs h-8"
+                      >
+                        Retry Email
+                      </Button>
+                    )}
+                    {onViewReport && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        rightIcon={<ArrowRight className="w-3 h-3" />}
+                        onClick={() => onViewReport(rep.id)}
+                        className="text-xs h-8 font-semibold"
+                      >
+                        View My Report
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Compact Connect with Freelancers Card */}
         <div className="bg-white rounded-xl border border-[#E5E7EB] p-6 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-5 hover:border-[#D1D5DB] transition-all">

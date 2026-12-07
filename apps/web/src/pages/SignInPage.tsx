@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, AlertCircle, ArrowRight, Sparkles, CheckCircle2, FileText, Bot } from 'lucide-react';
+import { Eye, EyeOff, AlertCircle, ArrowRight, Sparkles, FileText, Bot, RefreshCw } from 'lucide-react';
 import { Button } from '../components/ui/Button';
+import { StackMatchLogo } from '../components/brand/StackMatchLogo';
 import { User } from '../types';
 import { api } from '../services/api';
 
@@ -8,22 +9,29 @@ export interface SignInPageProps {
   onSuccess: (user: User) => void;
   onNavigateSignUp: () => void;
   onNavigateHome: () => void;
+  onNavigateForgotPassword?: () => void;
 }
 
 export const SignInPage: React.FC<SignInPageProps> = ({
   onSuccess,
   onNavigateSignUp,
   onNavigateHome,
+  onNavigateForgotPassword,
 }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsVerification, setNeedsVerification] = useState(false);
+  const [resendingVerification, setResendingVerification] = useState(false);
+  const [resendSuccessMsg, setResendSuccessMsg] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setNeedsVerification(false);
+    setResendSuccessMsg(null);
 
     if (!email.trim() || !password) {
       setError('Please provide your email address and password.');
@@ -36,9 +44,28 @@ export const SignInPage: React.FC<SignInPageProps> = ({
       const res = await api.login(email.trim().toLowerCase(), password);
       onSuccess(res.user);
     } catch (err: any) {
-      setError(err.message || 'Invalid email or password. Please verify your credentials.');
+      const rawCode = err?.originalError?.code || '';
+      const msg = err?.message || 'Invalid email or password. Please verify your credentials.';
+      setError(msg);
+      if (rawCode === 'EMAIL_NOT_VERIFIED' || msg.toLowerCase().includes('verify your email')) {
+        setNeedsVerification(true);
+      }
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!email.trim() || resendingVerification) return;
+    setResendingVerification(true);
+    setResendSuccessMsg(null);
+    try {
+      const res = await api.resendVerification(email.trim().toLowerCase());
+      setResendSuccessMsg(res?.message || 'Verification instructions have been sent.');
+    } catch (err: any) {
+      setError(err?.message || 'Unable to resend verification email right now.');
+    } finally {
+      setResendingVerification(false);
     }
   };
 
@@ -49,10 +76,8 @@ export const SignInPage: React.FC<SignInPageProps> = ({
         <div className="w-full max-w-md mx-auto space-y-8">
           {/* Mobile Top Brand Bar */}
           <div className="lg:hidden flex items-center justify-between pb-4 border-b border-[#E5E7EB]">
-            <button onClick={onNavigateHome} className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded bg-[#111827] text-white flex items-center justify-center font-bold text-xs">
-                SM
-              </div>
+            <button onClick={onNavigateHome} className="flex items-center gap-2 cursor-pointer">
+              <StackMatchLogo variant="mark" size="sm" />
               <span className="font-extrabold text-sm text-[#111827]">StackMatch</span>
             </button>
             <button
@@ -88,20 +113,57 @@ export const SignInPage: React.FC<SignInPageProps> = ({
                     Click here to create a new account →
                   </button>
                 )}
+                {needsVerification && (
+                  <div className="mt-2 pt-2 border-t border-[#FECACA]/70 space-y-1.5">
+                    <button
+                      type="button"
+                      disabled={resendingVerification}
+                      onClick={handleResendVerification}
+                      className="inline-flex items-center gap-1.5 font-bold text-[#2563EB] hover:underline cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${resendingVerification ? 'animate-spin' : ''}`} />
+                      <span>{resendingVerification ? 'Sending verification email...' : 'Resend Verification Email'}</span>
+                    </button>
+                    {resendSuccessMsg && (
+                      <p className="text-[11px] font-semibold text-[#065F46]">{resendSuccessMsg}</p>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           )}
+
+          {/* Demo Helper Banner */}
+          <div className="p-3 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-between text-xs text-[#1E40AF]">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[#2563EB]" />
+              <span className="font-medium">Testing as Founder?</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setEmail('demo@stackmatch.dev');
+                setPassword('password123');
+                setError(null);
+              }}
+              className="font-bold text-[#2563EB] hover:underline cursor-pointer"
+            >
+              Fill Demo Credentials
+            </button>
+          </div>
 
           {/* Sign In Form */}
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Email */}
             <div>
-              <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+              <label htmlFor="signin-email" className="block text-xs font-semibold text-[#374151] mb-1.5">
                 Email Address
               </label>
               <input
+                id="signin-email"
                 type="email"
                 required
+                aria-invalid={!!error}
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value);
@@ -115,14 +177,25 @@ export const SignInPage: React.FC<SignInPageProps> = ({
             {/* Password */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-semibold text-[#374151]">
+                <label htmlFor="signin-password" className="block text-xs font-semibold text-[#374151]">
                   Password
                 </label>
+                {onNavigateForgotPassword && (
+                  <button
+                    type="button"
+                    onClick={onNavigateForgotPassword}
+                    className="text-xs font-semibold text-[#2563EB] hover:underline cursor-pointer"
+                  >
+                    Forgot password?
+                  </button>
+                )}
               </div>
               <div className="relative">
                 <input
+                  id="signin-password"
                   type={showPassword ? 'text' : 'password'}
                   required
+                  aria-invalid={!!error}
                   value={password}
                   onChange={(e) => {
                     setPassword(e.target.value);
@@ -214,14 +287,14 @@ export const SignInPage: React.FC<SignInPageProps> = ({
             <div className="space-y-2">
               <h4 className="text-sm font-bold text-white">Full Architectural Synthesis</h4>
               <p className="text-xs text-[#9CA3AF] leading-relaxed">
-                Connect your product ideas directly with live Google AI planning intelligence, MongoDB persistence, and multi-tier roadmap visualization.
+                Connect your product ideas directly with live OpenCode AI planning intelligence, MongoDB persistence, and multi-tier roadmap visualization.
               </p>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5 pt-2">
               <div className="p-2.5 rounded-lg bg-[#111827] border border-[#374151] flex items-center gap-2 text-xs">
                 <Bot className="w-4 h-4 text-[#60A5FA]" />
-                <span className="font-semibold text-white">Google Gemini</span>
+                <span className="font-semibold text-white">OpenCode AI</span>
               </div>
               <div className="p-2.5 rounded-lg bg-[#111827] border border-[#374151] flex items-center gap-2 text-xs">
                 <FileText className="w-4 h-4 text-[#34D399]" />

@@ -1,5 +1,5 @@
-import React from 'react';
-import { User as UserIcon, Sparkles, AlertCircle, RefreshCw, Edit3 } from 'lucide-react';
+import React, { useState } from 'react';
+import { User as UserIcon, Sparkles, AlertCircle, RefreshCw, Edit3, Copy, Check } from 'lucide-react';
 import { Message } from '../../types';
 import { StackMatchLogo } from '../brand/StackMatchLogo';
 import { FollowUpCard } from './FollowUpCard';
@@ -17,8 +17,17 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
   onRetryMessage,
   onRestoreDraft,
 }) => {
+  const [copied, setCopied] = useState(false);
   const isAssistant = message.role === 'assistant';
   const isFailed = !isAssistant && (message.metadata as any)?.status === 'failed';
+
+  const handleCopy = () => {
+    if (navigator?.clipboard?.writeText) {
+      navigator.clipboard.writeText(message.content);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
 
   return (
     <div
@@ -41,17 +50,51 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
 
       {/* Message Content Bubble */}
       <div className={`space-y-1.5 max-w-[90%] sm:max-w-xl ${isAssistant ? '' : 'text-right'}`}>
-        <div className="flex items-center gap-2 mb-0.5">
-          <span className="text-xs font-bold text-[#111827]">
-            {isAssistant ? 'StackMatch AI' : 'You'}
-          </span>
-          <span className="text-[10px] text-[#9CA3AF]">
-            {new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-          </span>
-          {isAssistant && message.metadata?.stage && (
-            <span className="text-[9px] font-semibold uppercase tracking-wider bg-[#F3F4F6] text-[#374151] px-1.5 py-0.2 rounded">
-              {message.metadata.stage}
+        <div className="flex items-center gap-2 mb-0.5 justify-between">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold text-[#111827]">
+              {isAssistant ? 'StackMatch AI' : 'You'}
             </span>
+            <span className="text-[10px] text-[#9CA3AF]">
+              {new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            </span>
+            {isAssistant && message.metadata?.stage && (
+              <span className="text-[9px] font-semibold uppercase tracking-wider bg-[#F3F4F6] text-[#374151] px-1.5 py-0.2 rounded">
+                {message.metadata.stage}
+              </span>
+            )}
+            {isAssistant && message.metadata?.isLiveAi && (
+              <span className="text-[9px] font-semibold bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE] px-1.5 py-0.2 rounded inline-flex items-center gap-1">
+                <Sparkles className="w-2.5 h-2.5" />
+                {message.metadata.model ? message.metadata.model.split('/').pop() : 'Live AI'}
+              </span>
+            )}
+            {isAssistant && message.metadata?.streaming && (
+              <span className="text-[9px] font-semibold text-[#2563EB] animate-pulse motion-reduce:animate-none">
+                Streaming...
+              </span>
+            )}
+          </div>
+          {isAssistant && (
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="text-[#9CA3AF] hover:text-[#111827] text-[11px] flex items-center gap-1 transition-colors px-1.5 py-0.5 rounded hover:bg-[#F3F4F6] cursor-pointer"
+              title="Copy message text"
+              aria-label="Copy message text"
+            >
+              {copied ? (
+                <>
+                  <Check className="w-3 h-3 text-[#16A34A]" />
+                  <span className="text-[#16A34A] text-[10px] font-semibold">Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3 h-3" />
+                  <span className="text-[10px]">Copy</span>
+                </>
+              )}
+            </button>
           )}
         </div>
 

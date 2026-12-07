@@ -1,17 +1,20 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff, Check, AlertCircle, ArrowRight, Sparkles, Shield, Layers, FileCheck } from 'lucide-react';
 import { Button } from '../components/ui/Button';
+import { StackMatchLogo } from '../components/brand/StackMatchLogo';
 import { User } from '../types';
 import { api } from '../services/api';
 
 export interface SignUpPageProps {
   onSuccess: (user: User) => void;
+  onRegistrationPendingVerification?: (email: string) => void;
   onNavigateSignIn: () => void;
   onNavigateHome: () => void;
 }
 
 export const SignUpPage: React.FC<SignUpPageProps> = ({
   onSuccess,
+  onRegistrationPendingVerification,
   onNavigateSignIn,
   onNavigateHome,
 }) => {
@@ -65,6 +68,15 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({
         password,
         confirmPassword,
       });
+
+      if (res.requiresVerification || !res.token) {
+        if (onRegistrationPendingVerification) {
+          onRegistrationPendingVerification(res.user?.email || email.trim().toLowerCase());
+        } else {
+          onNavigateSignIn();
+        }
+        return;
+      }
 
       onSuccess(res.user);
     } catch (err: any) {
@@ -152,10 +164,8 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({
         <div className="w-full max-w-md mx-auto space-y-8">
           {/* Mobile Top Brand Bar */}
           <div className="lg:hidden flex items-center justify-between pb-4 border-b border-[#E5E7EB]">
-            <button onClick={onNavigateHome} className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded bg-[#111827] text-white flex items-center justify-center font-bold text-xs">
-                SM
-              </div>
+            <button onClick={onNavigateHome} className="flex items-center gap-2 cursor-pointer">
+              <StackMatchLogo variant="mark" size="sm" />
               <span className="font-extrabold text-sm text-[#111827]">StackMatch</span>
             </button>
             <button
@@ -199,10 +209,11 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Full Name */}
             <div>
-              <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+              <label htmlFor="signup-name" className="block text-xs font-semibold text-[#374151] mb-1.5">
                 Full Name <span className="text-[#DC2626]">*</span>
               </label>
               <input
+                id="signup-name"
                 type="text"
                 required
                 value={name}
@@ -217,10 +228,11 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({
 
             {/* Username */}
             <div>
-              <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+              <label htmlFor="signup-username" className="block text-xs font-semibold text-[#374151] mb-1.5">
                 Username <span className="text-[#9CA3AF] font-normal">(optional)</span>
               </label>
               <input
+                id="signup-username"
                 type="text"
                 value={username}
                 onChange={(e) => {
@@ -234,10 +246,11 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({
 
             {/* Email */}
             <div>
-              <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+              <label htmlFor="signup-email" className="block text-xs font-semibold text-[#374151] mb-1.5">
                 Email Address <span className="text-[#DC2626]">*</span>
               </label>
               <input
+                id="signup-email"
                 type="email"
                 required
                 value={email}
@@ -252,11 +265,12 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({
 
             {/* Password */}
             <div>
-              <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+              <label htmlFor="signup-password" className="block text-xs font-semibold text-[#374151] mb-1.5">
                 Password <span className="text-[#DC2626]">*</span>
               </label>
               <div className="relative">
                 <input
+                  id="signup-password"
                   type={showPassword ? 'text' : 'password'}
                   required
                   value={password}
@@ -280,11 +294,12 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({
 
             {/* Confirm Password */}
             <div>
-              <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+              <label htmlFor="signup-confirm-password" className="block text-xs font-semibold text-[#374151] mb-1.5">
                 Confirm Password <span className="text-[#DC2626]">*</span>
               </label>
               <div className="relative">
                 <input
+                  id="signup-confirm-password"
                   type={showConfirmPassword ? 'text' : 'password'}
                   required
                   value={confirmPassword}

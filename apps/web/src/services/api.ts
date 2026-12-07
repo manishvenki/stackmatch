@@ -11,6 +11,8 @@ import {
   ProjectBlueprint,
   ProjectContext,
   ProjectComplexityInsight,
+  ProjectReport,
+  AiGenerationRecord,
   Message
 } from '../types';
 
@@ -46,7 +48,12 @@ class ApiClient {
     return this.token;
   }
 
-  private async request<T>(endpoint: string, options: RequestInit = {}, context?: string): Promise<T> {
+  private async request<T>(
+    endpoint: string,
+    options: RequestInit = {},
+    context?: string,
+    timeoutMs?: number
+  ): Promise<T> {
     // Proactive offline check
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       throw mapError(new Error('Offline: No internet connection detected.'), context || endpoint);
@@ -62,7 +69,22 @@ class ApiClient {
     }
 
     const controller = new AbortController();
-    const timeoutDuration = 25000;
+    const externalSignal = options.signal;
+    let userAborted = false;
+    const onExternalAbort = () => {
+      userAborted = true;
+      controller.abort();
+    };
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        throw mapError({ code: 'AI_ABORTED', message: 'Request cancelled by user.', statusCode: 499 }, context || endpoint);
+      }
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+
+    const timeoutDuration =
+      timeoutMs ||
+      (endpoint.includes('generate-plan') || endpoint.includes('regenerate-section') ? 75000 : 35000);
     const timeoutId = setTimeout(() => controller.abort(), timeoutDuration);
 
     try {
@@ -87,7 +109,7 @@ class ApiClient {
         const defaultContext =
           endpoint.startsWith('/auth') ? 'auth' :
           endpoint.includes('messages') ? 'ai-chat' :
-          endpoint.includes('analyze-idea') || endpoint.includes('generate-plan') ? 'ai-planning' :
+          endpoint.includes('analyze-idea') || endpoint.includes('generate-plan') || endpoint.includes('regenerate-section') ? 'ai-planning' :
           endpoint;
         const errorContext = context || defaultContext;
         throw mapError(errObj, errorContext);
@@ -96,20 +118,30 @@ class ApiClient {
       return json.data !== undefined ? json.data : json;
     } catch (err: any) {
       clearTimeout(timeoutId);
+      if (externalSignal) {
+        externalSignal.removeEventListener('abort', onExternalAbort);
+      }
       if (err instanceof AppError) {
         throw err;
       }
       const defaultContext =
         endpoint.startsWith('/auth') ? 'auth' :
         endpoint.includes('messages') ? 'ai-chat' :
-        endpoint.includes('analyze-idea') || endpoint.includes('generate-plan') ? 'ai-planning' :
+        endpoint.includes('analyze-idea') || endpoint.includes('generate-plan') || endpoint.includes('regenerate-section') ? 'ai-planning' :
         endpoint;
       const errorContext = context || defaultContext;
       if (err.name === 'AbortError') {
+        if (userAborted) {
+          throw mapError({ code: 'AI_ABORTED', message: 'Request cancelled by user.', statusCode: 499 }, errorContext);
+        }
         throw mapError(new Error('Request timed out. Please check your connection and try again.'), errorContext);
       }
       console.warn(`API call ${endpoint} failed:`, err.message);
       throw mapError(err, errorContext);
+    } finally {
+      if (externalSignal) {
+        externalSignal.removeEventListener('abort', onExternalAbort);
+      }
     }
   }
 
@@ -131,11 +163,11 @@ class ApiClient {
     input: string | { name: string; username?: string; email: string; password: string; confirmPassword?: string },
     email?: string,
     password?: string
-  ): Promise<{ user: User; token: string }> {
+  ): Promise<{ user: User; token?: string; requiresVerification?: boolean; emailDelivery?: any }> {
     const payload = typeof input === 'string'
       ? { name: input, email, password }
       : input;
-    const data = await this.request<{ user: User; token: string }>(
+    const data = await this.request<{ user: User; token?: string; requiresVerification?: boolean; emailDelivery?: any }>(
       '/auth/register',
       {
         method: 'POST',
@@ -143,7 +175,9 @@ class ApiClient {
       },
       'auth-register'
     );
-    this.setToken(data.token);
+    if (data.token) {
+      this.setToken(data.token);
+    }
     return data;
   }
 
@@ -161,6 +195,79 @@ class ApiClient {
 
   public async getMe(): Promise<User> {
     return this.request<User>('/auth/me', {}, 'auth-session');
+  }
+
+  public async verifyEmail(token: string): Promise<{ user?: User; alreadyVerified?: boolean; message?: string }> {
+    return this.request('/auth/verify-email', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    }, 'auth');
+  }
+
+  public async resendVerification(email?: string): Promise<{ message?: string; alreadyVerified?: boolean }> {
+    return this.request('/auth/resend-verification', {
+      method: 'POST',
+      body: JSON.stringify(email ? { email } : {}),
+    }, 'auth');
+  }
+
+  public async forgotPassword(email: string): Promise<{ message?: string }> {
+    return this.request('/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }, 'auth');
+  }
+
+  public async validateResetToken(token: string): Promise<{ valid: boolean }> {
+    return this.request(`/auth/reset-password/validate?token=${encodeURIComponent(token)}`, {}, 'auth');
+  }
+
+  public async resetPassword(token: string, password: string, confirmPassword: string): Promise<{ message?: string }> {
+    return this.request('/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ token, password, confirmPassword }),
+    }, 'auth');
+  }
+
+  public async getProjectInvitations(projectId: string): Promise<{ invitations: any[]; collaborators: any[] }> {
+    return this.request(`/projects/${projectId}/invitations`);
+  }
+
+  public async createProjectInvitation(projectId: string, email: string, role: 'editor' | 'viewer'): Promise<any> {
+    return this.request(`/projects/${projectId}/invitations`, {
+      method: 'POST',
+      body: JSON.stringify({ email, role }),
+    });
+  }
+
+  public async revokeProjectInvitation(projectId: string, inviteId: string): Promise<void> {
+    await this.request(`/projects/${projectId}/invitations/${inviteId}`, { method: 'DELETE' });
+  }
+
+  public async validateInvitation(token: string): Promise<{
+    id: string;
+    projectName: string;
+    inviterName: string;
+    role: 'editor' | 'viewer';
+    inviteeEmailHint: string;
+    expiresAt: string;
+    status: string;
+  }> {
+    return this.request(`/invitations/validate?token=${encodeURIComponent(token)}`);
+  }
+
+  public async acceptInvitation(token: string): Promise<{ invitation: any; projectId?: string }> {
+    return this.request('/invitations/accept', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    });
+  }
+
+  public async rejectInvitation(token: string): Promise<{ invitation: any }> {
+    return this.request('/invitations/reject', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    });
   }
 
   public logout() {
@@ -205,37 +312,219 @@ class ApiClient {
     return this.request<Message[]>(`/projects/${projectId}/messages`);
   }
 
-  public async sendMessage(projectId: string, content: string): Promise<{ userMessage: Message; assistantMessage: Message }> {
-    return this.request<{ userMessage: Message; assistantMessage: Message }>(
+  public async sendMessage(
+    projectId: string,
+    content: string,
+    signal?: AbortSignal
+  ): Promise<{ userMessage: Message; assistantMessage: Message; generation?: AiGenerationRecord }> {
+    return this.request<{ userMessage: Message; assistantMessage: Message; generation?: AiGenerationRecord }>(
       `/projects/${projectId}/messages`,
       {
         method: 'POST',
-        body: JSON.stringify({ content })
+        body: JSON.stringify({ content }),
+        signal,
       },
-      'ai-chat'
+      'ai-chat',
+      50000
     );
   }
 
-  // Phase 2 AI Planning Intelligence
-  public async analyzeIdea(projectId: string, prompt: string): Promise<any> {
+  public async streamMessage(
+    projectId: string,
+    content: string,
+    callbacks: {
+      onStart?: (meta: { generationId?: string; model?: string; provider?: string; stage?: string }) => void;
+      onDelta?: (text: string) => void;
+      onComplete?: (data: { userMessage: Message; assistantMessage: Message; generation?: AiGenerationRecord }) => void;
+    },
+    signal?: AbortSignal
+  ): Promise<{ userMessage: Message; assistantMessage: Message; generation?: AiGenerationRecord }> {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw mapError(new Error('Offline: No internet connection detected.'), 'ai-chat');
+    }
+
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+    };
+    if (this.token) {
+      headers['Authorization'] = `Bearer ${this.token}`;
+    }
+
+    const res = await fetch(`${API_BASE}/projects/${projectId}/messages/stream`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ content }),
+      signal,
+    });
+
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}));
+      throw mapError(
+        {
+          message: json.error || `HTTP error ${res.status}`,
+          code: json.code,
+          statusCode: res.status,
+          status: res.status,
+          data: json,
+        },
+        'ai-chat'
+      );
+    }
+
+    if (!res.body) {
+      // Fallback to non-streaming endpoint if browser lacks readable stream body
+      const result = await this.sendMessage(projectId, content, signal);
+      callbacks.onComplete?.(result);
+      return result;
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+    let finalResult: { userMessage: Message; assistantMessage: Message; generation?: AiGenerationRecord } | null = null;
+    let currentEvent = 'message';
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          if (line.startsWith('event:')) {
+            currentEvent = line.slice(6).trim();
+          } else if (line.startsWith('data:')) {
+            const rawData = line.slice(5).trim();
+            if (!rawData) continue;
+            let parsed: any = null;
+            try {
+              parsed = JSON.parse(rawData);
+            } catch {
+              continue;
+            }
+
+            if (currentEvent === 'start') {
+              callbacks.onStart?.(parsed);
+            } else if (currentEvent === 'delta' && typeof parsed?.text === 'string') {
+              callbacks.onDelta?.(parsed.text);
+            } else if (currentEvent === 'complete') {
+              finalResult = parsed;
+              callbacks.onComplete?.(parsed);
+            } else if (currentEvent === 'error') {
+              throw mapError(
+                {
+                  message: parsed?.error || 'Live AI streaming error.',
+                  code: parsed?.code || 'AI_UNAVAILABLE',
+                  statusCode: parsed?.statusCode || 502,
+                },
+                'ai-chat'
+              );
+            }
+          } else if (line.trim() === '') {
+            currentEvent = 'message';
+          }
+        }
+      }
+    } catch (err: any) {
+      if (err instanceof AppError) throw err;
+      if (err?.name === 'AbortError' || signal?.aborted) {
+        throw mapError({ code: 'AI_ABORTED', message: 'AI chat request cancelled.', statusCode: 499 }, 'ai-chat');
+      }
+      throw mapError(err, 'ai-chat');
+    }
+
+    if (!finalResult) {
+      throw mapError(
+        { code: 'AI_MALFORMED_RESPONSE', message: 'AI stream ended before completing response.', statusCode: 502 },
+        'ai-chat'
+      );
+    }
+    return finalResult;
+  }
+
+  // Live AI Planning Intelligence
+  public async analyzeIdea(projectId: string, prompt: string, signal?: AbortSignal): Promise<any> {
     return this.request(
       `/projects/${projectId}/analyze-idea`,
       {
         method: 'POST',
-        body: JSON.stringify({ prompt })
+        body: JSON.stringify({ prompt }),
+        signal,
       },
-      'ai-planning'
+      'ai-planning',
+      50000
     );
   }
 
-  public async generatePlan(projectId: string): Promise<any> {
+  public async generatePlan(
+    projectId: string,
+    idempotencyKey?: string,
+    requestId?: string,
+    signal?: AbortSignal
+  ): Promise<any> {
     return this.request(
       `/projects/${projectId}/generate-plan`,
       {
-        method: 'POST'
+        method: 'POST',
+        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+        body: JSON.stringify({
+          ...(idempotencyKey ? { idempotencyKey } : {}),
+          ...(requestId ? { requestId } : {}),
+        }),
+        signal,
       },
-      'ai-planning'
+      'ai-planning',
+      90000
     );
+  }
+
+  public async regenerateSection(
+    projectId: string,
+    section: 'requirements' | 'tech-stack' | 'architecture' | 'roadmap',
+    instructions?: string,
+    signal?: AbortSignal
+  ): Promise<any> {
+    return this.request(
+      `/projects/${projectId}/regenerate-section`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ section, instructions }),
+        signal,
+      },
+      'ai-planning',
+      65000
+    );
+  }
+
+  public async getAiRequestStatus(projectId: string, requestId: string): Promise<AiGenerationRecord> {
+    return this.request<AiGenerationRecord>(`/projects/${projectId}/ai-requests/${requestId}`);
+  }
+
+  public async getAiHistory(projectId: string): Promise<{
+    generations: AiGenerationRecord[];
+    currentVersion: number;
+    previousVersions: any[];
+  }> {
+    return this.request(`/projects/${projectId}/ai-history`);
+  }
+
+  public async getReports(): Promise<ProjectReport[]> {
+    return this.request<ProjectReport[]>('/reports');
+  }
+
+  public async getProjectReports(projectId: string): Promise<ProjectReport[]> {
+    return this.request<ProjectReport[]>(`/projects/${projectId}/reports`);
+  }
+
+  public async getReportById(reportId: string): Promise<{ report: ProjectReport; project: Project }> {
+    return this.request<{ report: ProjectReport; project: Project }>(`/reports/${reportId}`);
+  }
+
+  public async retryReportNotification(reportId: string): Promise<{ report: ProjectReport; emailDelivered?: boolean; note?: string }> {
+    return this.request(`/reports/${reportId}/retry-notification`, { method: 'POST' });
   }
 
   // Domain queries

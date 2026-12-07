@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { createApp } from './app';
 import { config } from './config/environment';
+import { emailService } from './services/emailService';
 
 const startServer = async () => {
   const app = createApp();
@@ -24,6 +25,18 @@ const startServer = async () => {
   const server = app.listen(config.port, '0.0.0.0', () => {
     console.log(`[StackMatch Server] Running at http://0.0.0.0:${config.port}`);
     console.log(`[StackMatch Server] Health check: http://localhost:${config.port}/api/v1/health`);
+    // Validate SMTP connection safely without blocking or crashing startup
+    emailService.verifyConnection().then((status) => {
+      if (status.configured) {
+        console.log(
+          `[EmailService] Provider=${status.provider} Host=${status.smtpHost}:${status.smtpPort} Verified=${status.verified}${
+            status.lastError ? ` (${status.lastError})` : ''
+          }`
+        );
+      } else {
+        console.log('[EmailService] SMTP credentials not configured; email delivery disabled until EMAIL_USER & EMAIL_PASS are provided.');
+      }
+    }).catch(() => {});
   });
 
   server.on('error', (err: any) => {

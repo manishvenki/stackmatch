@@ -62,7 +62,7 @@ export const GlobalErrorModal: React.FC = () => {
       case 'AI_MISCONFIGURED':
       case 'AI_MAINTENANCE':
         return (
-          <div className="w-12 h-12 rounded-2xl bg-[#F0FDF4] border border-[#BBF7D0] flex items-center justify-center text-[#16A34A] shadow-2xs relative">
+          <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center text-[#2563EB] shadow-2xs relative">
             <Sparkles className="w-6 h-6 stroke-[2.2]" />
             <div className="absolute -top-1 -right-1">
               <DoodleSpark size={14} color="#2563EB" />

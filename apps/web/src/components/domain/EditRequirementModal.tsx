@@ -78,19 +78,26 @@ export const EditRequirementModal: React.FC<EditRequirementModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-150">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="edit-req-title"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-150"
+    >
       <div className="bg-white rounded-2xl border border-[#D1D5DB] shadow-2xl max-w-lg w-full overflow-hidden flex flex-col max-h-[90vh]">
         {/* Modal Header */}
         <div className="px-6 py-4 border-b border-[#E5E7EB] flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-[#F3F4F6] text-[#111827] flex items-center justify-center">
+            <div className="w-7 h-7 rounded-lg bg-[#F3F4F6] text-[#111827] flex items-center justify-center" aria-hidden="true">
               {type === 'functional' ? <Zap className="w-4 h-4" /> : <Shield className="w-4 h-4" />}
             </div>
-            <h3 className="text-base font-bold text-[#111827]">Edit Requirement</h3>
+            <h3 id="edit-req-title" className="text-base font-bold text-[#111827]">
+              {requirement.title ? 'Edit Requirement' : 'Add New Requirement'}
+            </h3>
           </div>
           <button
             onClick={onClose}
-            className="text-[#9CA3AF] hover:text-[#111827] p-1.5 rounded-lg transition-subtle cursor-pointer"
+            className="text-[#9CA3AF] hover:text-[#111827] p-1.5 rounded-lg transition-subtle cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             aria-label="Close dialog"
           >
             <X className="w-4 h-4" />

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   PlusCircle,
   LayoutDashboard,
@@ -15,6 +15,7 @@ import {
   BookOpen,
 } from 'lucide-react';
 import { Button } from '../ui/Button';
+import { StackMatchLogo } from '../brand/StackMatchLogo';
 import { User, Project } from '../../types';
 
 export interface SidebarProps {
@@ -42,6 +43,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isOpenMobile = false,
   onCloseMobile,
 }) => {
+  useEffect(() => {
+    if (!isOpenMobile || !onCloseMobile) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseMobile();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpenMobile, onCloseMobile]);
+
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'chat', label: 'AI Discussion Studio', icon: MessageSquare },
@@ -58,9 +68,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Workspace Identity Marker (No duplicate StackMatch full logo) */}
         <div className="h-16 px-4 border-b border-[#E5E7EB] flex items-center justify-between bg-white shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-[#111827] text-white flex items-center justify-center font-bold text-xs shadow-xs">
-              SM
-            </div>
+            <StackMatchLogo variant="mark" size="sm" />
             <div className="flex flex-col">
               <span className="text-xs font-bold text-[#111827] tracking-tight leading-none">
                 Planning Studio
@@ -109,6 +117,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             return (
               <button
                 key={item.id}
+                aria-current={isActive ? 'page' : undefined}
                 onClick={() => {
                   onSelectNav(item.id);
                   if (onCloseMobile) onCloseMobile();
@@ -243,10 +252,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Mobile Drawer Overlay */}
       {isOpenMobile && (
-        <div className="fixed inset-0 z-50 lg:hidden">
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Workspace navigation drawer">
           <div
             className="fixed inset-0 bg-[#111827]/40 backdrop-blur-xs transition-opacity"
             onClick={onCloseMobile}
+            aria-hidden="true"
           />
           <div className="relative w-64 h-full bg-white shadow-2xl z-10 animate-in slide-in-from-left duration-200">
             {sidebarContent}

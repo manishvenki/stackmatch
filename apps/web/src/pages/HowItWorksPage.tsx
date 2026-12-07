@@ -39,7 +39,7 @@ export const HowItWorksPage: React.FC<HowItWorksPageProps> = ({
       number: '02',
       icon: MessageSquare,
       title: 'Describe Your Idea in Natural Words',
-      desc: 'Open the AI Discussion Studio and talk about your product naturally. Google Gemini AI extracts problem statements, identifies missing assumptions, and structures target user personas without forcing technical jargon.',
+      desc: 'Open the AI Discussion Studio and describe your product naturally. StackMatch streams live OpenCode AI scoping responses, identifies missing information vs. assumptions, and structures problem statements.',
       deliverable: 'Structured Product Definition & User Roles',
     },
     {

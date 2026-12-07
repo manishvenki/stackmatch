@@ -219,6 +219,11 @@ export const DynamicBlueprintDocument: React.FC<DynamicBlueprintDocumentProps> =
               <span className="text-xs font-semibold text-[#687280]">
                 Version {version} • {generatedDate}
               </span>
+              {blueprint?.aiMetadata?.model && (
+                <span className="text-[10px] font-mono text-[#2563EB] bg-[#EFF6FF] px-2 py-0.5 rounded border border-[#BFDBFE]">
+                  AI Engine: {blueprint.aiMetadata.model}
+                </span>
+              )}
               <span className="text-[10px] text-[#9CA3AF]">
                 Tagline: Plan smarter. Choose better. Build with confidence.
               </span>
@@ -418,27 +423,47 @@ export const DynamicBlueprintDocument: React.FC<DynamicBlueprintDocumentProps> =
           {architectureNodes.length === 0 ? (
             <p className="text-xs text-[#687280] italic">Architecture topography not yet generated.</p>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {architectureNodes.map((node) => (
-                <div
-                  key={node.id}
-                  className="blueprint-card p-3.5 rounded-xl bg-[#F9FAFB] border border-[#E5E7EB] space-y-1.5"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#2563EB] bg-[#EFF6FF] px-2 py-0.5 rounded">
-                      {node.layerTitle || node.layer}
-                    </span>
-                    <span className="text-xs font-bold text-[#111827]">{node.technology}</span>
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                {architectureNodes.map((node) => (
+                  <div
+                    key={node.id}
+                    className="blueprint-card p-3.5 rounded-xl bg-[#F9FAFB] border border-[#E5E7EB] space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#2563EB] bg-[#EFF6FF] px-2 py-0.5 rounded">
+                        {node.layerTitle || node.layer}
+                      </span>
+                      <span className="text-xs font-bold text-[#111827]">{node.technology}</span>
+                    </div>
+                    <h5 className="text-xs font-bold text-[#111827] pt-1">{node.name}</h5>
+                    <p className="text-[11px] text-[#4B5563] leading-relaxed">{node.description}</p>
+                    {node.connectsTo && node.connectsTo.length > 0 && (
+                      <span className="text-[10px] text-[#687280] block pt-1 border-t border-[#E5E7EB]">
+                        Connects to: <strong className="text-[#111827]">{node.connectsTo.join(', ')}</strong>
+                      </span>
+                    )}
                   </div>
-                  <h5 className="text-xs font-bold text-[#111827] pt-1">{node.name}</h5>
-                  <p className="text-[11px] text-[#4B5563] leading-relaxed">{node.description}</p>
-                  {node.connectsTo && node.connectsTo.length > 0 && (
-                    <span className="text-[10px] text-[#687280] block pt-1 border-t border-[#E5E7EB]">
-                      Connects to: <strong className="text-[#111827]">{node.connectsTo.join(', ')}</strong>
-                    </span>
-                  )}
+                ))}
+              </div>
+
+              {blueprint?.architectureDesign && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                  {[
+                    { title: 'API Design', val: blueprint.architectureDesign.apiDesign },
+                    { title: 'Database Design', val: blueprint.architectureDesign.databaseDesign },
+                    { title: 'Security & Auth', val: blueprint.architectureDesign.authAndAuthorization || blueprint.architectureDesign.securityConsiderations },
+                    { title: 'Deployment & Scaling', val: blueprint.architectureDesign.deploymentArchitecture || blueprint.architectureDesign.scalabilityConsiderations },
+                  ]
+                    .filter((x) => x.val && x.val !== 'N/A')
+                    .map((item) => (
+                      <div key={item.title} className="blueprint-card p-3 rounded-xl bg-[#F9FAFB] border border-[#E5E7EB] text-xs space-y-1">
+                        <span className="font-bold text-[#111827] block">{item.title}</span>
+                        <p className="text-[11px] text-[#4B5563] leading-relaxed">{item.val}</p>
+                      </div>
+                    ))}
                 </div>
-              ))}
+              )}
             </div>
           )}
         </section>

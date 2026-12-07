@@ -9,7 +9,10 @@ import {
   Database,
   Key,
   Layers,
-  ArrowRight
+  ArrowRight,
+  MailCheck,
+  MailWarning,
+  RefreshCw,
 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
@@ -21,14 +24,31 @@ export interface WorkspaceSettingsPageProps {
   currentUser: UserType | null;
   onLogout: () => void;
   onRestartOnboarding?: () => void;
+  onNavigateVerifyEmail?: () => void;
 }
 
 export const WorkspaceSettingsPage: React.FC<WorkspaceSettingsPageProps> = ({
   currentUser,
   onLogout,
   onRestartOnboarding,
+  onNavigateVerifyEmail,
 }) => {
   const onboarding = currentUser?.onboardingResponses;
+  const [resending, setResending] = useState(false);
+  const [resendMsg, setResendMsg] = useState<string | null>(null);
+
+  const handleResendVerification = async () => {
+    setResending(true);
+    setResendMsg(null);
+    try {
+      const res = await api.resendVerification();
+      setResendMsg(res?.message || 'Verification instructions sent.');
+    } catch (err: any) {
+      setResendMsg(err?.message || 'Could not resend verification email.');
+    } finally {
+      setResending(false);
+    }
+  };
 
   return (
     <div className="flex-1 p-6 sm:p-10 max-w-5xl mx-auto space-y-8 animate-in fade-in duration-150">
@@ -62,9 +82,14 @@ export const WorkspaceSettingsPage: React.FC<WorkspaceSettingsPageProps> = ({
               {currentUser?.name?.charAt(0) || 'U'}
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-lg font-bold text-[#111827]">{currentUser?.name || 'Anonymous User'}</h3>
                 <Badge variant="success">Active Account</Badge>
+                {currentUser?.emailVerified ? (
+                  <Badge variant="success" withDot>Email Verified</Badge>
+                ) : (
+                  <Badge variant="warning" withDot>Verification Pending</Badge>
+                )}
               </div>
               <p className="text-xs text-[#687280] mt-0.5">{currentUser?.email || 'No email associated'}</p>
               {currentUser?.username && (
@@ -72,6 +97,37 @@ export const WorkspaceSettingsPage: React.FC<WorkspaceSettingsPageProps> = ({
               )}
             </div>
           </div>
+
+          {!currentUser?.emailVerified && currentUser && (
+            <div className="p-4 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="flex items-start gap-2.5 text-[#92400E]">
+                <MailWarning className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold">Email Verification Pending</p>
+                  <p className="text-[11px] mt-0.5">
+                    Verify your email address to unlock project team invitations and secure account recovery.
+                  </p>
+                  {resendMsg && <p className="text-[11px] font-semibold mt-1 text-[#111827]">{resendMsg}</p>}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  isLoading={resending}
+                  leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+                  onClick={handleResendVerification}
+                >
+                  Resend Email
+                </Button>
+                {onNavigateVerifyEmail && (
+                  <Button variant="primary" size="sm" onClick={onNavigateVerifyEmail}>
+                    Verify Page
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Account Details Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   MessageSquare,
   Edit3,
@@ -19,11 +19,18 @@ import {
   AlertCircle,
   Info,
   FileText,
+  MailCheck,
+  MailWarning,
+  RefreshCw,
+  History,
+  FolderTree,
+  Code2,
 } from 'lucide-react';
 import { Tabs } from '../components/ui/Tabs';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { Card } from '../components/ui/Card';
+import { AiProcessingPanel } from '../components/ui/AiProcessingPanel';
 import { RequirementCard } from '../components/domain/RequirementCard';
 import { TechnologyCard } from '../components/domain/TechnologyCard';
 import { ComparisonTable } from '../components/domain/ComparisonTable';
@@ -46,17 +53,21 @@ import {
   ProjectBlueprint,
   ProjectContext,
   ProjectComplexityInsight,
+  ProjectReport,
+  ArchitectureDesignDetails,
+  AiGenerationRecord,
 } from '../types';
 
 export interface ProjectOverviewPageProps {
   project: Project;
   requirements: Requirement[];
   technologies: Technology[];
-  comparisonGroup: TechComparisonGroup;
+  comparisonGroup?: TechComparisonGroup | null;
   architectureNodes: ArchitectureNode[];
+  architectureDesign?: ArchitectureDesignDetails | null;
   roadmapPhases: RoadmapPhase[];
   resources: ResourceItem[];
-  blueprint: ProjectBlueprint;
+  blueprint?: ProjectBlueprint | null;
   projectContext?: ProjectContext | null;
   validationReport?: ArchitectureValidationReport | null;
   complexityInsight?: ProjectComplexityInsight | null;
@@ -72,6 +83,38 @@ export interface ProjectOverviewPageProps {
   onDeleteProject?: (project: Project) => void;
   onNavigateConnect?: () => void;
   onOpenShareModal?: () => void;
+  onOpenInviteModal?: () => void;
+  onGeneratePlan?: () => Promise<void>;
+  onCancelPlanGeneration?: () => void;
+  isGeneratingPlan?: boolean;
+  planGenerationStage?: string | null;
+  onRegenerateSection?: (section: 'requirements' | 'tech-stack' | 'architecture' | 'roadmap') => Promise<void>;
+  regeneratingSection?: string | null;
+  aiHistory?: AiGenerationRecord[];
+  planVersion?: number;
+  previousPlanVersions?: any[];
+  latestReport?: ProjectReport | null;
+  onRetryReportNotification?: (reportId: string) => Promise<void>;
+}
+
+const VALID_OVERVIEW_TABS = new Set([
+  'overview',
+  'requirements',
+  'tech-stack',
+  'tech-details',
+  'comparison',
+  'architecture',
+  'roadmap',
+  'resources',
+  'blueprint',
+  'ai-history',
+]);
+
+function normalizeOverviewTab(raw?: string): string {
+  if (!raw) return 'overview';
+  if (raw === 'stack') return 'tech-stack';
+  if (raw === 'details') return 'tech-details';
+  return VALID_OVERVIEW_TABS.has(raw) ? raw : 'overview';
 }
 
 export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
@@ -80,6 +123,7 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
   technologies,
   comparisonGroup,
   architectureNodes,
+  architectureDesign,
   roadmapPhases,
   resources,
   blueprint,
@@ -97,13 +141,39 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
   onDeleteProject,
   onNavigateConnect,
   onOpenShareModal,
+  onOpenInviteModal,
+  onGeneratePlan,
+  onCancelPlanGeneration,
+  isGeneratingPlan = false,
+  planGenerationStage = null,
+  onRegenerateSection,
+  regeneratingSection = null,
+  aiHistory = [],
+  planVersion = 0,
+  previousPlanVersions = [],
+  latestReport = null,
+  onRetryReportNotification,
 }) => {
-  const [activeTab, setActiveTab] = useState(initialTab);
+  const [activeTab, setActiveTab] = useState(() => normalizeOverviewTab(initialTab));
   const [selectedTech, setSelectedTech] = useState<Technology>(
     technologies.find((t) => t.name === 'PostgreSQL') || technologies[0] || ({} as Technology)
   );
   const [techDetailTab, setTechDetailTab] = useState<'overview' | 'why' | 'benefits' | 'tradeoffs' | 'alternatives' | 'realworld' | 'learn'>('overview');
   const [requirementFilter, setRequirementFilter] = useState<'all' | 'functional' | 'non-functional' | 'mvp'>('all');
+
+  useEffect(() => {
+    if (!technologies.length) {
+      setSelectedTech({} as Technology);
+    } else if (!selectedTech?.id || !technologies.some((t) => t.id === selectedTech.id)) {
+      setSelectedTech(technologies[0]);
+    }
+  }, [technologies]);
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(normalizeOverviewTab(initialTab));
+    }
+  }, [initialTab]);
 
   // Requirement Modal State
   const [editingRequirement, setEditingRequirement] = useState<Requirement | null>(null);
@@ -121,6 +191,7 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
     { id: 'roadmap', label: 'Roadmap' },
     { id: 'resources', label: 'Resources', count: resources.length },
     { id: 'blueprint', label: 'Blueprint' },
+    { id: 'ai-history', label: 'AI History', count: aiHistory.length },
   ];
 
   const filteredRequirements = requirements.filter((r) => {
@@ -176,6 +247,17 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
 
             {/* Header Action Buttons */}
             <div className="flex items-center gap-2 self-start sm:self-center shrink-0 flex-wrap">
+              {onOpenInviteModal && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9 text-xs font-semibold"
+                  leftIcon={<Users className="w-4 h-4 text-[#2563EB]" />}
+                  onClick={onOpenInviteModal}
+                >
+                  Invite Team
+                </Button>
+              )}
               {onEditProject && (
                 <Button
                   variant="outline"
@@ -215,6 +297,60 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
 
       {/* Main Content Body */}
       <div className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto print:p-0 print:m-0 print:max-w-none">
+        {(isGeneratingPlan || regeneratingSection) && (
+          <div className="mb-6 print:hidden">
+            <AiProcessingPanel
+              isActive={true}
+              mode="card"
+              title={
+                regeneratingSection
+                  ? `Regenerating ${regeneratingSection} with Live AI`
+                  : 'Generating Complete AI Project Plan'
+              }
+              backendStage={planGenerationStage}
+              onCancel={onCancelPlanGeneration}
+            />
+          </div>
+        )}
+
+        {/* Empty Plan Prompt when project has no AI-generated stack yet */}
+        {!isGeneratingPlan &&
+          !regeneratingSection &&
+          project.id !== 'proj_college_food_01' &&
+          technologies.length === 0 &&
+          activeTab !== 'ai-history' && (
+            <div className="mb-6 bg-white rounded-2xl border border-[#BFDBFE] p-6 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-[#111827]">
+                    No AI Engineering Plan Generated Yet
+                  </h3>
+                  <p className="text-xs text-[#687280] mt-0.5 max-w-2xl">
+                    StackMatch does not display default or mock recommendations. Scope your requirements in AI Chat or generate a live, project-specific technology stack, architecture, and roadmap now.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button variant="secondary" size="sm" onClick={onOpenChat}>
+                  Open AI Chat
+                </Button>
+                {onGeneratePlan && (
+                  <Button
+                    variant="accent"
+                    size="sm"
+                    onClick={onGeneratePlan}
+                    leftIcon={<Sparkles className="w-3.5 h-3.5" />}
+                  >
+                    Generate with AI
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+
         {/* 1. OVERVIEW TAB */}
         {activeTab === 'overview' && (
           <div className="space-y-6 animate-in fade-in duration-200 print:hidden">
@@ -393,9 +529,9 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
                     Budget Planning Profile
                   </span>
                   <span className="font-bold text-[#111827]">
-                    {projectContext?.budgetEstimate || 'Bootstrapped / Early Stage ($500–$2,000 tools/cloud)'}
+                    {projectContext?.budgetEstimate || 'Pending AI stack evaluation'}
                   </span>
-                  <span className="text-[10px] text-[#9CA3AF] block mt-0.5">Based on stated architecture</span>
+                  <span className="text-[10px] text-[#9CA3AF] block mt-0.5">AI planning estimate</span>
                 </div>
 
                 <div className="p-3.5 rounded-lg bg-white border border-[#E5E7EB] shadow-2xs">
@@ -403,9 +539,9 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
                     Estimated Timeline Window
                   </span>
                   <span className="font-bold text-[#111827]">
-                    {projectContext?.timelineEstimate || project.summary?.estimatedTimeline || '3–5 months for full MVP rollout'}
+                    {projectContext?.timelineEstimate || project.summary?.estimatedTimeline || 'Pending AI roadmap'}
                   </span>
-                  <span className="text-[10px] text-[#9CA3AF] block mt-0.5">Stated assumption for planning</span>
+                  <span className="text-[10px] text-[#9CA3AF] block mt-0.5">AI estimate (not a guaranteed date)</span>
                 </div>
               </div>
 
@@ -417,11 +553,10 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
                     Known Technical Constraints
                   </span>
                   <ul className="space-y-1.5 text-[#4B5563] text-[11px]">
-                    {(projectContext?.knownConstraints || [
-                      'Sub-500ms API response latency under concurrent rush periods',
-                      'Mobile-friendly responsive UI compatible with modern smartphones and tablets',
-                      'Stateless token authorization and credential security standards',
-                    ]).map((c, idx) => (
+                    {(projectContext?.knownConstraints?.length
+                      ? projectContext.knownConstraints
+                      : ['No explicit constraints analyzed yet. Run AI plan generation to extract constraints.']
+                    ).map((c, idx) => (
                       <li key={idx} className="flex items-start gap-1.5">
                         <span className="text-[#2563EB] font-bold">•</span>
                         <span>{c}</span>
@@ -436,10 +571,10 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
                     Unresolved Scoping Questions
                   </span>
                   <ul className="space-y-1.5 text-[#4B5563] text-[11px]">
-                    {(projectContext?.unresolvedQuestions || [
-                      'Target volume of active concurrent users within the first 6 months',
-                      'Specific regional compliance mandates (GDPR, HIPAA, or local financial data residency)',
-                    ]).map((q, idx) => (
+                    {(projectContext?.unresolvedQuestions?.length
+                      ? projectContext.unresolvedQuestions
+                      : ['Discuss open questions in AI Scoping Chat to refine technical assumptions.']
+                    ).map((q, idx) => (
                       <li key={idx} className="flex items-start gap-1.5">
                         <span className="text-[#D97706] font-bold">?</span>
                         <span>{q}</span>
@@ -480,11 +615,10 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
                     Key Complexity Drivers
                   </span>
                   <ul className="space-y-1.5 text-[#374151]">
-                    {(complexityInsight?.keyDrivers || [
-                      `${requirements.length} categorized functional and non-functional requirements`,
-                      'Role-based permissions separating customer and operator privilege tiers',
-                      'High concurrent traffic periods requiring connection pooling and caching',
-                    ]).map((kd, idx) => (
+                    {(complexityInsight?.keyDrivers?.length
+                      ? complexityInsight.keyDrivers
+                      : ['Run AI plan generation to identify project-specific complexity drivers.']
+                    ).map((kd, idx) => (
                       <li key={idx} className="flex items-start gap-1.5">
                         <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0 mt-0.5" />
                         <span>{kd}</span>
@@ -499,11 +633,10 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
                     Potential Technical Bottlenecks
                   </span>
                   <ul className="space-y-1.5 text-[#374151]">
-                    {(complexityInsight?.bottlenecks || [
-                      'Simultaneous rush-hour checkouts causing database connection exhaustion without pooling',
-                      'Third-party payment gateway webhook callback delays or network timeouts',
-                      'Complex role-based permissions logic across multi-persona views',
-                    ]).map((bn, idx) => (
+                    {(complexityInsight?.bottlenecks?.length
+                      ? complexityInsight.bottlenecks
+                      : ['Bottlenecks will be analyzed from your project architecture once generated.']
+                    ).map((bn, idx) => (
                       <li key={idx} className="flex items-start gap-1.5">
                         <span className="text-[#DC2626] font-bold">•</span>
                         <span>{bn}</span>
@@ -519,22 +652,7 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
                   Identified Technical Risks & Practical Mitigations
                 </span>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {(complexityInsight?.risks || [
-                    {
-                      id: 'risk_concurrency',
-                      title: 'Peak Rush Concurrency Spike Bottleneck',
-                      severity: 'high',
-                      impact: 'High latency or timeout errors during concentrated traffic periods.',
-                      practicalMitigation: 'Implement Redis caching for static catalogs and enable database connection pooling with horizontal container scaling.',
-                    },
-                    {
-                      id: 'risk_webhooks',
-                      title: 'Payment Webhook Delivery Interruption',
-                      severity: 'medium',
-                      impact: 'Customer is charged by bank/UPI, but platform order record remains in "Payment Pending" state.',
-                      practicalMitigation: 'Implement an automated reconciliation cron polling the payment gateway status API for pending transactions every 60 seconds.',
-                    },
-                  ]).map((r) => (
+                  {(complexityInsight?.risks || []).map((r) => (
                     <div
                       key={r.id}
                       className="bg-[#FAFAFA] rounded-xl p-3.5 border border-[#E5E7EB] space-y-2 text-xs flex flex-col justify-between"
@@ -630,6 +748,17 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
                 >
                   Add Requirement
                 </Button>
+                {onRegenerateSection && project.id !== 'proj_college_food_01' && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    isLoading={regeneratingSection === 'requirements'}
+                    leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+                    onClick={() => onRegenerateSection('requirements')}
+                  >
+                    Regenerate AI
+                  </Button>
+                )}
               </div>
             </div>
 
@@ -656,13 +785,26 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
                   StackMatch Suitability Assessments calculated specifically for {project.name}.
                 </p>
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setActiveTab('comparison')}
-              >
-                Side-by-Side Comparison
-              </Button>
+              <div className="flex items-center gap-2">
+                {onRegenerateSection && project.id !== 'proj_college_food_01' && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    isLoading={regeneratingSection === 'tech-stack'}
+                    leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+                    onClick={() => onRegenerateSection('tech-stack')}
+                  >
+                    Regenerate Stack
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setActiveTab('comparison')}
+                >
+                  Side-by-Side Comparison
+                </Button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -767,6 +909,41 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
                         <p className="text-xs sm:text-sm text-[#374151] leading-relaxed">
                           {selectedTech.description}
                         </p>
+                        {selectedTech.costConsiderations && (
+                          <div className="p-3 rounded-lg bg-[#F9FAFB] border border-[#E5E7EB] text-xs space-y-1">
+                            <span className="font-semibold text-[#111827] block">Cost Considerations</span>
+                            <p className="text-[#4B5563]">{selectedTech.costConsiderations}</p>
+                          </div>
+                        )}
+                        {selectedTech.compatibility && selectedTech.compatibility.length > 0 && (
+                          <div className="space-y-1.5">
+                            <span className="text-xs font-semibold text-[#687280] uppercase tracking-wider block">
+                              Stack Compatibility
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {selectedTech.compatibility.map((c, idx) => (
+                                <span key={idx} className="text-[11px] font-medium px-2.5 py-1 rounded-md bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE]">
+                                  {c}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        {selectedTech.integrationConsiderations && selectedTech.integrationConsiderations.length > 0 && (
+                          <div className="space-y-1.5">
+                            <span className="text-xs font-semibold text-[#687280] uppercase tracking-wider block">
+                              Integration Considerations
+                            </span>
+                            <ul className="space-y-1 text-xs text-[#374151]">
+                              {selectedTech.integrationConsiderations.map((ic, idx) => (
+                                <li key={idx} className="flex items-start gap-2">
+                                  <span className="text-[#2563EB] font-bold">•</span>
+                                  <span>{ic}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
                         <div className="pt-3 border-t border-[#F3F4F6]">
                           <h5 className="text-xs font-semibold text-[#687280] uppercase tracking-wider mb-2">
                             Real-world adoption
@@ -870,10 +1047,16 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
                           <span className="text-[#687280]">Scalability</span>
                           <span className="font-semibold text-[#111827]">{selectedTech.keyInfo?.scalability}</span>
                         </div>
-                        <div className="flex justify-between">
+                        <div className="flex justify-between border-b border-[#F3F4F6] pb-1.5">
                           <span className="text-[#687280]">Ecosystem</span>
                           <span className="font-semibold text-[#111827]">{selectedTech.keyInfo?.ecosystem}</span>
                         </div>
+                        {selectedTech.complexity && (
+                          <div className="flex justify-between">
+                            <span className="text-[#687280]">Implementation Complexity</span>
+                            <span className="font-semibold text-[#111827]">{selectedTech.complexity}</span>
+                          </div>
+                        )}
                       </div>
                     </Card>
 
@@ -930,44 +1113,143 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
         {/* 5. COMPARISON TAB */}
         {activeTab === 'comparison' && (
           <div className="space-y-6 animate-in fade-in duration-200 print:hidden">
-            <div>
-              <h2 className="text-xl font-bold text-[#111827]">{comparisonGroup.title}</h2>
-              <p className="text-xs text-[#687280]">
-                Side-by-side trade-off evaluation matrix comparing candidate solutions.
-              </p>
-            </div>
-            <ComparisonTable
-              comparisonGroup={comparisonGroup}
-              activeCategory={activeComparisonCategory}
-              onSelectCategory={onSelectComparisonCategory}
-            />
+            {comparisonGroup ? (
+              <>
+                <div>
+                  <h2 className="text-xl font-bold text-[#111827]">{comparisonGroup.title}</h2>
+                  <p className="text-xs text-[#687280]">
+                    Side-by-side AI trade-off evaluation matrix comparing candidate solutions.
+                  </p>
+                </div>
+                <ComparisonTable
+                  comparisonGroup={comparisonGroup}
+                  activeCategory={activeComparisonCategory}
+                  onSelectCategory={onSelectComparisonCategory}
+                />
+              </>
+            ) : (
+              <Card className="p-8 text-center space-y-3">
+                <h3 className="text-sm font-bold text-[#111827]">No Comparison Matrix Generated Yet</h3>
+                <p className="text-xs text-[#687280]">
+                  Generate your live AI plan or select a category below to evaluate real technology trade-offs.
+                </p>
+                {onSelectComparisonCategory && (
+                  <div className="flex flex-wrap justify-center gap-2 pt-2">
+                    {['Databases', 'Frontend', 'Backend', 'Authentication', 'Cloud & Hosting'].map((cat) => (
+                      <Button key={cat} variant="outline" size="sm" onClick={() => onSelectComparisonCategory(cat)}>
+                        Compare {cat}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            )}
           </div>
         )}
 
         {/* 6. ARCHITECTURE TAB */}
         {activeTab === 'architecture' && (
           <div className="space-y-6 animate-in fade-in duration-200 print:hidden">
-            <div>
-              <h2 className="text-xl font-bold text-[#111827]">System Architecture</h2>
-              <p className="text-xs text-[#687280]">
-                Tiered service layout, component communication topography, and automated consistency validation.
-              </p>
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-xl font-bold text-[#111827]">System Architecture</h2>
+                <p className="text-xs text-[#687280]">
+                  AI-tailored tiered service layout, component design, folder structure, and consistency validation.
+                </p>
+              </div>
+              {onRegenerateSection && project.id !== 'proj_college_food_01' && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  isLoading={regeneratingSection === 'architecture'}
+                  leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+                  onClick={() => onRegenerateSection('architecture')}
+                >
+                  Regenerate Architecture
+                </Button>
+              )}
             </div>
             <ArchitectureDiagram
               nodes={architectureNodes}
               validationReport={validationReport}
             />
+
+            {architectureDesign && (
+              <div className="space-y-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {[
+                    { label: 'Frontend Architecture', value: architectureDesign.frontendArchitecture },
+                    { label: 'Backend Architecture', value: architectureDesign.backendArchitecture },
+                    { label: 'API Structure & Contracts', value: architectureDesign.apiDesign },
+                    { label: 'Database Design', value: architectureDesign.databaseDesign },
+                    { label: 'Authentication & Authorization', value: architectureDesign.authAndAuthorization },
+                    { label: 'Deployment & Scaling', value: architectureDesign.deploymentArchitecture || architectureDesign.scalabilityConsiderations },
+                    { label: 'Security Considerations', value: architectureDesign.securityConsiderations },
+                    { label: 'AI / External Integrations', value: architectureDesign.aiIntegration || architectureDesign.externalIntegrations },
+                  ]
+                    .filter((item) => item.value && item.value !== 'N/A')
+                    .map((item) => (
+                      <Card key={item.label} className="space-y-1.5">
+                        <h4 className="text-xs font-bold text-[#111827] uppercase tracking-wider">{item.label}</h4>
+                        <p className="text-xs text-[#4B5563] leading-relaxed">{item.value}</p>
+                      </Card>
+                    ))}
+                </div>
+
+                {architectureDesign.projectStructure && architectureDesign.projectStructure.length > 0 && (
+                  <Card className="space-y-3">
+                    <h4 className="text-sm font-bold text-[#111827] flex items-center gap-2">
+                      <FolderTree className="w-4 h-4 text-[#2563EB]" />
+                      Recommended Project Structure & Component Responsibilities
+                    </h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                      {architectureDesign.projectStructure.map((entry, idx) => (
+                        <div key={idx} className="p-3 rounded-lg bg-[#F9FAFB] border border-[#E5E7EB] text-xs">
+                          <code className="font-mono font-bold text-[#2563EB] block">{entry.path}</code>
+                          <span className="text-[#4B5563] mt-0.5 block">{entry.responsibility}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </Card>
+                )}
+
+                {architectureDesign.mermaidDiagram && (
+                  <Card className="space-y-2">
+                    <h4 className="text-sm font-bold text-[#111827] flex items-center gap-2">
+                      <Code2 className="w-4 h-4 text-[#2563EB]" />
+                      Architecture Diagram Specification (Mermaid)
+                    </h4>
+                    <pre className="text-[11px] font-mono bg-[#111827] text-[#E5E7EB] p-4 rounded-xl overflow-x-auto">
+                      {architectureDesign.mermaidDiagram}
+                    </pre>
+                  </Card>
+                )}
+              </div>
+            )}
           </div>
         )}
 
         {/* 7. ROADMAP TAB */}
         {activeTab === 'roadmap' && (
           <div className="space-y-6 animate-in fade-in duration-200 print:hidden">
-            <div>
-              <h2 className="text-xl font-bold text-[#111827]">Development Roadmap</h2>
-              <p className="text-xs text-[#687280]">
-                Sequential 4-phase rollout timeline with measurable deliverables.
-              </p>
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-xl font-bold text-[#111827]">Development Roadmap</h2>
+                <p className="text-xs text-[#687280]">
+                  Scope-driven delivery phases with AI-generated effort estimates (not guaranteed delivery dates).
+                </p>
+              </div>
+              {onRegenerateSection && project.id !== 'proj_college_food_01' && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  isLoading={regeneratingSection === 'roadmap'}
+                  leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+                  onClick={() => onRegenerateSection('roadmap')}
+                >
+                  Regenerate Roadmap
+                </Button>
+              )}
             </div>
             <RoadmapTimeline phases={roadmapPhases} />
           </div>
@@ -993,6 +1275,64 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
         {/* 9. BLUEPRINT PREVIEW TAB */}
         {activeTab === 'blueprint' ? (
           <div className="space-y-8 animate-in fade-in duration-200">
+            {/* Persisted Report Generation & Automatic Email Status Bar */}
+            {(onGeneratePlan || latestReport) && (
+              <div className="bg-white rounded-xl border border-[#E5E7EB] px-5 py-3.5 shadow-2xs flex flex-wrap items-center justify-between gap-3 print:hidden">
+                <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                  <FileText className="w-4 h-4 text-[#2563EB]" />
+                  <span className="font-bold text-[#111827]">
+                    {latestReport ? latestReport.title : 'Report Delivery & Notification'}
+                  </span>
+                  {latestReport ? (
+                    <>
+                      <Badge variant="success" withDot>Saved to Account</Badge>
+                      {latestReport.notificationStatus === 'sent' ? (
+                        <Badge variant="highlight">
+                          <MailCheck className="w-3 h-3 mr-1 inline" />
+                          Email Sent
+                        </Badge>
+                      ) : latestReport.notificationStatus === 'failed' ? (
+                        <Badge variant="warning">
+                          <MailWarning className="w-3 h-3 mr-1 inline" />
+                          Email Failed
+                        </Badge>
+                      ) : (
+                        <Badge variant="neutral">Pending</Badge>
+                      )}
+                    </>
+                  ) : (
+                    <span className="text-[#687280]">
+                      Generate a saved report snapshot and receive an email notification when ready.
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {latestReport && latestReport.notificationStatus !== 'sent' && onRetryReportNotification && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+                      onClick={() => onRetryReportNotification(latestReport.id)}
+                    >
+                      Retry Email
+                    </Button>
+                  )}
+                  {onGeneratePlan && (
+                    <Button
+                      variant="accent"
+                      size="sm"
+                      isLoading={isGeneratingPlan}
+                      leftIcon={<Sparkles className="w-3.5 h-3.5" />}
+                      onClick={onGeneratePlan}
+                    >
+                      {latestReport ? 'Regenerate & Email Report' : 'Generate & Save Report'}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )}
+
             <DynamicBlueprintDocument
               project={project}
               blueprint={blueprint}
@@ -1001,6 +1341,7 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
               architectureNodes={architectureNodes}
               roadmapPhases={roadmapPhases}
               resources={resources}
+              risks={complexityInsight?.risks}
               onOpenExportModal={() => setIsExportModalOpen(true)}
               onOpenShareModal={onOpenShareModal}
             />
@@ -1039,6 +1380,109 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
               )}
             </div>
           </div>
+        ) : activeTab === 'ai-history' ? (
+          <div className="space-y-6 animate-in fade-in duration-200 print:hidden">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-bold text-[#111827] flex items-center gap-2">
+                  <History className="w-5 h-5 text-[#2563EB]" />
+                  AI Generation History & Plan Versions
+                </h2>
+                <p className="text-xs text-[#687280]">
+                  Audit log of live OpenCode AI requests, models used, token usage, and preserved plan versions (Current: v{planVersion || 1}).
+                </p>
+              </div>
+              {onGeneratePlan && project.id !== 'proj_college_food_01' && (
+                <Button
+                  variant="accent"
+                  size="sm"
+                  isLoading={isGeneratingPlan}
+                  leftIcon={<Sparkles className="w-3.5 h-3.5" />}
+                  onClick={onGeneratePlan}
+                >
+                  Generate New Version
+                </Button>
+              )}
+            </div>
+
+            {previousPlanVersions.length > 0 && (
+              <Card className="space-y-3">
+                <h3 className="text-sm font-bold text-[#111827]">Archived Plan Versions ({previousPlanVersions.length})</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {previousPlanVersions.map((ver: any, idx: number) => (
+                    <div key={idx} className="p-3 rounded-lg bg-[#F9FAFB] border border-[#E5E7EB] text-xs space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-[#111827]">Version {ver.version}</span>
+                        <span className="text-[11px] text-[#687280]">
+                          {ver.savedAt ? new Date(ver.savedAt).toLocaleString() : 'Archived'}
+                        </span>
+                      </div>
+                      <p className="text-[#4B5563]">
+                        {ver.requirements?.length || 0} requirements • {ver.technologies?.length || 0} technologies • {ver.roadmap?.length || 0} phases
+                      </p>
+                      {ver.model && (
+                        <span className="inline-block text-[10px] font-mono bg-white border border-[#E5E7EB] px-2 py-0.5 rounded text-[#374151]">
+                          Model: {ver.model}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            )}
+
+            {aiHistory.length === 0 ? (
+              <Card className="p-8 text-center space-y-2">
+                <p className="text-sm font-semibold text-[#111827]">No AI generations recorded yet</p>
+                <p className="text-xs text-[#687280]">
+                  Every chat turn, requirement analysis, and plan generation is logged here with model and token details.
+                </p>
+              </Card>
+            ) : (
+              <div className="space-y-3">
+                {aiHistory.map((item) => (
+                  <Card key={item.id} className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Badge
+                          variant={
+                            item.status === 'completed'
+                              ? 'success'
+                              : item.status === 'failed'
+                              ? 'danger'
+                              : 'highlight'
+                          }
+                          size="sm"
+                        >
+                          {item.status.toUpperCase()}
+                        </Badge>
+                        <span className="text-xs font-bold text-[#111827] uppercase">{item.operation}</span>
+                        {item.section && (
+                          <span className="text-[11px] bg-[#EFF6FF] text-[#2563EB] px-2 py-0.5 rounded font-semibold">
+                            {item.section}
+                          </span>
+                        )}
+                        <span className="text-[11px] font-mono text-[#687280]">{item.model}</span>
+                      </div>
+                      <span className="text-[11px] text-[#9CA3AF]">
+                        {new Date(item.createdAt).toLocaleString()}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#374151] line-clamp-2">{item.prompt}</p>
+                    <div className="flex flex-wrap items-center gap-4 text-[11px] text-[#687280]">
+                      <span>Request ID: <code className="font-mono">{item.id}</code></span>
+                      {item.usage && (
+                        <span>
+                          Tokens: {item.usage.totalTokens} ({item.usage.promptTokens} in / {item.usage.completionTokens} out) • {item.usage.latencyMs}ms
+                        </span>
+                      )}
+                      {item.error && <span className="text-[#DC2626] font-medium">Error: {item.error}</span>}
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </div>
         ) : (
           <div className="hidden print:block">
             <DynamicBlueprintDocument
@@ -1049,6 +1493,7 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
               architectureNodes={architectureNodes}
               roadmapPhases={roadmapPhases}
               resources={resources}
+              risks={complexityInsight?.risks}
             />
           </div>
         )}
@@ -1064,8 +1509,18 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
           }}
           requirement={editingRequirement}
           onSave={async (updated) => {
-            if (onUpdateRequirement) {
+            const isExisting = requirements.some((r) => r.id === updated.id);
+            if (isExisting && onUpdateRequirement) {
               await onUpdateRequirement(updated);
+            } else if (!isExisting && onAddRequirement) {
+              await onAddRequirement({
+                title: updated.title || 'New Requirement',
+                description: updated.description || '',
+                type: updated.type || 'functional',
+                priority: updated.priority || 'medium',
+                category: updated.category || 'Core Features',
+                isMvpScope: updated.isMvpScope !== undefined ? updated.isMvpScope : true,
+              });
             }
           }}
           onDelete={async (id) => {

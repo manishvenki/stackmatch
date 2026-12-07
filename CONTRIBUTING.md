@@ -1,88 +1,60 @@
 # Contributing to StackMatch
 
-Thank you for your interest in contributing to **StackMatch**!
+Thank you for your interest in contributing to **StackMatch**.
 
-**StackMatch** is an AI-assisted project planning and architecture studio that helps founders, engineers, and product teams scope requirements, discover the right technology stack, model 3-tier architectures, phase delivery roadmaps, and generate executive engineering blueprints.
+StackMatch is an AI-powered software planning and architecture studio built with React, TypeScript, Tailwind CSS, Express, MongoDB, Nodemailer, and live OpenCode AI inference.
 
 ---
 
-## 🛠️ Development Setup
+## Development Setup
 
 ### Prerequisites
-- **Node.js**: v18.0.0 or higher (v20+ recommended)
-- **npm**: v9.0.0 or higher
-- **MongoDB**: Local MongoDB instance (default port `27017`) or MongoDB Atlas URI (optional; memory store fallback is active if MongoDB is unavailable)
+- **Node.js**: `v20+` (`v18+` minimum)
+- **npm**: `v9+`
+- **MongoDB**: Local MongoDB or MongoDB Atlas connection URI
+- **OpenCode API Key**: Server-side OpenCode / NVIDIA NIM bearer token (see [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md))
 
-### Clone & Install
+### Clone & Configure
 ```bash
-# Clone the repository
 git clone https://github.com/manishvenki/stackmatch.git
 cd stackmatch
 
-# Install workspace dependencies
 npm install
-```
-
-### Environment Configuration
-```bash
-# Copy root environment file
 cp .env.example .env
-
-# Copy backend environment file
-cp backend/.env.example backend/.env
 ```
 
-### Starting the Local Development Stack
+### Start Local Development
 ```bash
-# Concurrently boots types compiler, Express backend (port 5000), and Vite web app (port 5173)
+# Starts Express backend (:5000) and Vite React frontend (:5173)
 npm run dev
 ```
 
 ---
 
-## 🏗️ Architecture & Workspaces
+## Workspace Structure
 
-The repository is structured as an npm workspaces monorepo:
-
-- **`packages/types`**: Shared TypeScript domain interfaces (Project, Requirement, Technology, Architecture, Roadmap, Blueprint).
-- **`apps/web`**: React 18, Vite, TypeScript, and Tailwind CSS web application.
-- **`backend`**: Node.js, Express, TypeScript, Mongoose/MongoDB, and Google Gemini API integration.
+- **`apps/web`**: React 18, TypeScript, Vite 5, Tailwind CSS frontend application.
+- **`backend`**: Node.js, Express, TypeScript, Mongoose, OpenCode AI service, and Nodemailer workflows.
+- **`packages/types`**: Shared TypeScript contracts.
+- **`docs`**: Architecture, setup, API reference, security, deployment, and testing documentation.
 
 ---
 
-## 🧪 Testing & Verification
+## Verification Before Opening a Pull Request
 
-Before submitting a Pull Request, verify that all builds and tests pass cleanly:
+Verify builds and backend test suites pass cleanly:
 
 ```bash
-# Build shared types
-npm run build:types
-
-# Build backend
 npm run build:backend
-
-# Build web frontend
 npm run build:web
-
-# Run full monorepo build
-npm run build
+npm run test:backend
 ```
 
 ---
 
-## 📋 Pull Request Guidelines
+## Pull Request Guidelines
 
-1. **Branch Naming**: Use descriptive branch names:
-   - `feat/feature-name`
-   - `fix/bug-description`
-   - `docs/documentation-update`
-2. **Commit Conventions**: Follow conventional commits (`feat:`, `fix:`, `docs:`, `chore:`).
-3. **Keep User Work Safe**: Never introduce regressions to project persistence or blueprint PDF rendering.
-4. **No Secrets**: Never commit real API keys, passwords, or `.env` files.
-
----
-
-## 💬 Community & Credits
-
-- Created and maintained by **Manish** ([@manishvenki](https://github.com/manishvenki))
-- Repository: [https://github.com/manishvenki/stackmatch](https://github.com/manishvenki/stackmatch)
+1. **Branch Naming:** Use `feat/<name>`, `fix/<issue>`, or `docs/<topic>`.
+2. **Commit Style:** Follow Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`).
+3. **Never Bypass Mock/Validation Guards:** All AI recommendations must originate from validated live AI inference, never static fake fallbacks.
+4. **Zero Secrets:** Never commit `.env` files, API tokens, passwords, or private keys.

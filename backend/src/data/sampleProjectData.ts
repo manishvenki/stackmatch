@@ -8,7 +8,7 @@ import {
   ResourceItem,
   ProjectBlueprint,
   Message
-} from '../../../packages/types/src/index';
+} from '../types/index';
 
 export const SAMPLE_PROJECT_ID = 'proj_college_food_01';
 

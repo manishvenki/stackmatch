@@ -176,6 +176,21 @@ export function mapError(error: unknown, context?: string): AppError {
       });
     }
 
+    // 3b2. Unverified Email Login Block (403)
+    if (rawCode === 'EMAIL_NOT_VERIFIED' || (rawStatus === 403 && rawMsg.toLowerCase().includes('verify your email'))) {
+      return new AppError({
+        category: 'UNAUTHORIZED',
+        title: 'Email Verification Required',
+        message: rawMsg || 'Please verify your email address before signing in.',
+        canRetry: false,
+        retryLabel: 'Close',
+        secondaryLabel: 'Close',
+        statusCode: 403,
+        context,
+        originalError: error,
+      });
+    }
+
     // 3c. Duplicate Email on Registration
     if (
       rawCode === 'EMAIL_ALREADY_EXISTS' ||
@@ -245,15 +260,30 @@ export function mapError(error: unknown, context?: string): AppError {
     }
 
     // 3g. Rate limiting on auth
-    if (rawStatus === 429) {
+    if (rawStatus === 429 || rawCode === 'RATE_LIMITED') {
       return new AppError({
         category: 'RATE_LIMITED',
         title: 'Too Many Attempts',
-        message: 'Too many authentication attempts. Please pause for a moment before retrying.',
+        message: rawMsg || 'Too many authentication attempts. Please pause for a moment before retrying.',
         canRetry: true,
         retryLabel: 'Try Again',
         secondaryLabel: 'Close',
         statusCode: 429,
+        context,
+        originalError: error,
+      });
+    }
+
+    // 3g2. Expired or Invalid verification / reset tokens
+    if (rawCode === 'TOKEN_EXPIRED' || rawCode === 'INVALID_TOKEN') {
+      return new AppError({
+        category: 'VALIDATION_ERROR',
+        title: rawCode === 'TOKEN_EXPIRED' ? 'Link Expired' : 'Invalid Link',
+        message: rawMsg || 'This security link is invalid or has expired.',
+        canRetry: false,
+        retryLabel: 'Close',
+        secondaryLabel: 'Close',
+        statusCode: 400,
         context,
         originalError: error,
       });
@@ -283,19 +313,41 @@ export function mapError(error: unknown, context?: string): AppError {
     (Boolean(context) && context!.startsWith('ai'));
 
   const hasExplicitAiKeyword =
-    /\b(gemini|gpt|claude|openai|anthropic|llm|token quota|token limit|model not found)\b/i.test(rawMsg);
+    /\b(opencode|nvidia|nim|gemini|gpt|claude|openai|anthropic|llm|token quota|token limit|model not found|ai_unavailable|ai_timeout|ai_misconfigured|ai_malformed_response)\b/i.test(rawMsg) ||
+    String(rawCode || '').startsWith('AI_');
 
   if ((isAiContext || hasExplicitAiKeyword) && !isAuthContext) {
-    // Quota exhausted
-    if (rawStatus === 429 || rawMsg.toLowerCase().includes('quota') || rawMsg.toLowerCase().includes('limit reached')) {
+    // User-cancelled AI request
+    if (rawCode === 'AI_ABORTED') {
+      return new AppError({
+        category: 'AI_SERVICE_UNAVAILABLE',
+        title: 'AI Generation Cancelled',
+        message: 'The AI request was cancelled before completion.',
+        canRetry: true,
+        retryLabel: 'Retry Request',
+        secondaryLabel: 'Close',
+        statusCode: 499,
+        context,
+        originalError: error,
+      });
+    }
+
+    // Quota / Rate limit exhausted
+    if (
+      rawCode === 'AI_RATE_LIMITED' ||
+      rawStatus === 429 ||
+      rawMsg.toLowerCase().includes('quota') ||
+      rawMsg.toLowerCase().includes('limit reached') ||
+      rawMsg.toLowerCase().includes('rate-limit')
+    ) {
       return new AppError({
         category: 'AI_QUOTA_EXCEEDED',
         title: 'AI Usage Limit Reached',
-        message: 'The AI service has reached its current usage limit. Please try again in a moment.',
+        message: rawMsg || 'The AI service has reached its current rate limit. Please try again in a moment.',
         quote: 'Great things take time. Thank you for being part of the journey.',
         canRetry: true,
         retryLabel: 'Try Again',
-        secondaryLabel: 'Continue Without AI',
+        secondaryLabel: 'Close',
         statusCode: 429,
         context,
         originalError: error,
@@ -304,6 +356,9 @@ export function mapError(error: unknown, context?: string): AppError {
 
     // Invalid Configuration / Model 404 / API Key
     if (
+      rawCode === 'AI_MISCONFIGURED' ||
+      rawCode === 'AI_UNAUTHORIZED' ||
+      rawCode === 'AI_MODEL_NOT_FOUND' ||
       rawStatus === 400 ||
       rawStatus === 403 ||
       (rawStatus === 404 && rawMsg.toLowerCase().includes('model')) ||
@@ -313,12 +368,27 @@ export function mapError(error: unknown, context?: string): AppError {
       return new AppError({
         category: 'AI_MISCONFIGURED',
         title: 'AI Service Misconfigured',
-        message: 'The AI service configuration is incomplete or unavailable. Please try again later.',
+        message: rawMsg || 'The AI service configuration is incomplete or unavailable on the server.',
         quote: 'A small setback is not the end of the journey.',
         canRetry: false,
-        retryLabel: 'Try Again',
-        secondaryLabel: 'Continue Without AI',
+        retryLabel: 'Close',
+        secondaryLabel: 'Close',
         statusCode: rawStatus || 400,
+        context,
+        originalError: error,
+      });
+    }
+
+    // Timeout
+    if (rawCode === 'AI_TIMEOUT' || rawStatus === 504) {
+      return new AppError({
+        category: 'NETWORK_TIMEOUT',
+        title: 'AI Request Timed Out',
+        message: rawMsg || 'The live AI provider took longer than expected to respond. Please retry.',
+        canRetry: true,
+        retryLabel: 'Retry AI Request',
+        secondaryLabel: 'Close',
+        statusCode: 504,
         context,
         originalError: error,
       });
@@ -333,22 +403,22 @@ export function mapError(error: unknown, context?: string): AppError {
         quote: 'Good things are worth building carefully.',
         canRetry: true,
         retryLabel: 'Try Again',
-        secondaryLabel: 'Continue Without AI',
+        secondaryLabel: 'Close',
         statusCode: 503,
         context,
         originalError: error,
       });
     }
 
-    // General AI feature unavailability
+    // General AI feature unavailability / malformed response
     return new AppError({
       category: 'AI_SERVICE_UNAVAILABLE',
-      title: 'AI Temporarily Unavailable',
-      message: 'AI recommendations are temporarily unavailable. Please try again in a moment.',
+      title: rawCode === 'AI_MALFORMED_RESPONSE' ? 'AI Output Validation Error' : 'AI Temporarily Unavailable',
+      message: rawMsg || 'AI recommendations could not be generated right now. Please try again in a moment.',
       quote: 'Great things take time. Thank you for being part of the journey.',
       canRetry: true,
       retryLabel: 'Try Again',
-      secondaryLabel: 'Continue Without AI',
+      secondaryLabel: 'Close',
       statusCode: rawStatus || 500,
       context,
       originalError: error,

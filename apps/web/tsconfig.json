@@ -23,7 +23,7 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["src/*"],
-      "@stackmatch/types": ["../../packages/types/src/index.ts"]
+      "@stackmatch/types": ["src/types/index.ts"]
     }
   },
   "include": ["src"],
