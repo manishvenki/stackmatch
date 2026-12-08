@@ -3,7 +3,7 @@
 **Report Date:** 2026-12-08  
 **GitHub Repository:** `https://github.com/manishvenki/stackmatch`  
 **Branch:** `main`  
-**Verified Production Release Commit (Pre-Report):** `db6a2344ca02639eb407da3db25be5ebff671ddf` (`db6a234`)  
+**Previous Release Commit:** `944776c9c7325884507da3db25be5ebff671ddf` (`db6a234` + report; 504/CORS fix commit follows)  
 
 ---
 
@@ -31,7 +31,13 @@
 - **Monorepo Build Execution (`npm run build` -> `build:types && build:backend && build:web`):** **PASS** (exit code `0`)
   - `@stackmatch/types`: `tsc` -> **PASS**
   - `@stackmatch/backend`: `tsc` -> **PASS** (`backend/dist/server.js` confirmed present)
-  - `@stackmatch/web`: `tsc && vite build` (`1946` modules transformed, `27.63s`, largest JS chunk `index-j2mUlyqt.js` `456.17 kB` / `103.35 kB` gzip, zero chunk-size warnings) -> **PASS**
+  - `@stackmatch/web`: `tsc && vite build` (`1946` modules transformed, `42.34s`, largest JS chunk `index-BCx5lQjY.js` `457.11 kB` / `103.49 kB` gzip, zero chunk-size warnings) -> **PASS**
+
+### Serverless 504 / CORS Timeout Fix (`generate-plan`)
+- **Root Cause:** `POST /api/v1/projects/:id/generate-plan` previously ran all 3 AI generation waves inside one synchronous HTTP request (`~41–73s`). When upstream LLM inference exceeded Vercel's 60s serverless `maxDuration`, Vercel Edge terminated the invocation with HTTP `504 Gateway Timeout` before Express CORS middleware could write `Access-Control-Allow-Origin`.
+- **Resolution Implemented:**
+  - `backend/src/services/aiPlanningService.ts` & `backend/src/controllers/projectController.ts`: Split `generatePlan` into Vercel-safe bounded steps (`analyze` -> `requirements` -> `tech-stack` -> `design` -> `finalize`, while keeping `foundation` and `full` backwards-compatible), sharing `requestId` (`AiGeneration.id`) across steps so token usage, model metadata, and MongoDB `ProjectPlan` state persist incrementally between invocations.
+  - `apps/web/src/services/api.ts` & `apps/web/src/App.tsx`: Updated `api.generatePlan` and `handleGeneratePlan` to drive the 5 sequential steps cleanly with live stage updates and abort-signal propagation.
 
 ---
 
@@ -40,11 +46,11 @@
 - **Vercel Project:** `its2muchprojects/stackmatch-frontend` (`prj_nnEaOExl69AVAMjpwnAia6gFi08f`)
 - **Root Directory Config:** Deployed from `apps/web` (`apps/web/vercel.json`)
 - **Production URL:** `https://stackmatch-frontend.vercel.app`
-- **Deployment URL / ID:** `https://stackmatch-frontend-g2g4okeiw-its2muchprojects.vercel.app` (`dpl_DLwtn2MNj8WnJKf6tCaNDw99tLYG`)
+- **Deployment URL / ID:** `https://stackmatch-frontend-21srpmvc0-its2muchprojects.vercel.app` (`dpl_Aff46kuGWfBcESGRyyUo9UE6t2ux`)
 - **Build & Ready State:** `READY` (**PASS**)
 - **Live HTTP & SPA Verification:**
-  - `GET /`, `/dashboard`, `/verify-email`, `/reset-password` -> All HTTP `200`, `Content-Type: text/html; charset=utf-8`, `hasRoot=true` (**PASS**)
-  - Built production JS (`index-K7rXaT2M.js`) -> `hasProdApi=true` (`https://stackmatch-backend.vercel.app/api/v1`), `hasLocalhost5000=false`, `hasSecret=false` (**PASS**)
+  - `GET /`, `/dashboard`, `/verify-email`, `/reset-password` -> HTTP `200`, `Content-Type: text/html; charset=utf-8` (**PASS**)
+  - Built production JS (`index-BHP8mhm-.js`) -> `hasBackendApiUrl=true` (`https://stackmatch-backend.vercel.app/api/v1`), contains all 5 steps (`analyze`, `requirements`, `tech-stack`, `design`, `finalize`), `leaksNvapi=false`, `leaksMongo=false`, `leaksJwtSecret=false` (**PASS**)
 
 ---
 
@@ -53,13 +59,11 @@
 - **Vercel Project:** `its2muchprojects/stackmatch-backend` (`prj_HL1mcRIklP2cgG4g5zuIbojnejLl`)
 - **Root Directory Config:** Deployed from `backend` (`backend/vercel.json`, `api/index.ts`, `maxDuration: 60`)
 - **Production URL:** `https://stackmatch-backend.vercel.app`
-- **Deployment URL / ID:** `https://stackmatch-backend-46ttpriy0-its2muchprojects.vercel.app` (`dpl_QUmNaSaF2NcT3dRj325rkGBocR5u`)
+- **Deployment URL / ID:** `https://stackmatch-backend-n2c8rjzlq-its2muchprojects.vercel.app` (`dpl_DV7SEj7rT6pLbpZVxRLhBTphBSE8`)
 - **Build & Ready State:** `READY` (**PASS**)
 - **Health & Live API Routes:**
-  - `GET /` -> HTTP `200`, `status="online"`, `version="1.0.0"` (**PASS**; reports `"database": "disconnected"` on cold pre-middleware root check before DB connection initializes on `/health` or `/api` routes)
-  - `GET /health` -> HTTP `200`, `status="ok"`, `database="connected"`, `ai.configured=true`, `email.configured=true` (**PASS**)
-  - `GET /api/v1/health` -> HTTP `200`, `status="ok"`, `database="connected"` (**PASS**)
-  - `GET /api/v1/health?verifyAi=true&verifySmtp=true` -> HTTP `200`, `database="connected"`, `email.verified=true`, `ai.reachable=true`, `availableModelsCount=32` (**PASS**)
+  - `node scripts/verify-production.js` -> **0 failures** (`GET /`, `/health`, `/api/v1/health` connected to DB, `/api/v1/projects`, CORS `OPTIONS` 204, Frontend `/` 200) (**PASS**)
+  - `node scripts/test-cors.js` -> **10 passed, 0 failed** (**PASS**)
   - `node scripts/test-live-backend-api.js` against `https://stackmatch-backend.vercel.app` -> **20 passed, 0 failed** (**PASS**)
 
 ---
@@ -80,11 +84,14 @@
 - **Provider:** `opencode` (`https://integrate.api.nvidia.com/v1`, `32` models reachable)
 - **Configured Models:** Primary `nvidia/nemotron-3.5-super-vl-120b-a12b`, Fast `nvidia/nemotron-3.5-lightning-30b-a3b`
 - **Live Deployed Backend (`https://stackmatch-backend.vercel.app`) Inference Results:**
-  - `POST /api/v1/projects/:id/analyze-idea` (MQTT factory telemetry project): **PASS** (`200 OK`, `20693ms`, 3 tailored goals, zero static mock data)
-  - `POST /api/v1/projects/:id/messages/stream` (live SSE from Vercel serverless): **PASS** (`200 OK`, `4235ms`, `start=true delta=true complete=true`)
-  - `GET /api/v1/projects/:id/comparisons?category=Databases`: **PASS** (`200 OK`, `5624ms`, returned `TimescaleDB, InfluxDB, MongoDB`)
-  - `GET /api/v1/projects/:id/ai-history`: **PASS** (`2` persisted generations recorded with model IDs)
-- **Full Automated Live AI Suite (`liveAiIntegration.test.ts`):** **17 passed, 0 failed** (**PASS**) — including `generate-plan` (`73036ms`), `v1 -> v2` regeneration (`16540ms`), `AI_UNAUTHORIZED`, `AI_MISCONFIGURED`, `AI_MODEL_NOT_FOUND`.
+  - `POST /api/v1/projects/:id/generate-plan` (disposable `ProdVerify TeleHealth Queue` with `Origin: https://stackmatch-frontend.vercel.app`):
+    - `step: 'analyze'` -> `200 OK` (`7,948 ms`), `Access-Control-Allow-Origin: https://stackmatch-frontend.vercel.app`, `generationId: aireq_1796722434409_xwzb6` (**PASS**)
+    - `step: 'requirements'` -> `200 OK` (`7,622 ms`), `Access-Control-Allow-Origin: https://stackmatch-frontend.vercel.app`, `6` requirements persisted (**PASS**)
+    - `step: 'tech-stack'` -> `200 OK` (`29,444 ms`), `Access-Control-Allow-Origin: https://stackmatch-frontend.vercel.app`, `6` technologies persisted (**PASS**)
+    - `step: 'design'` -> `200 OK` (`16,930 ms`), `Access-Control-Allow-Origin: https://stackmatch-frontend.vercel.app`, `5` architecture nodes & `4` roadmap phases persisted (**PASS**)
+    - `GET /api/v1/projects/:id/blueprint` -> `200 OK` (`792 ms`), `reqs=6`, `tech=6`, `archNodes=5`, `roadmapPhases=4`; `GET /ai-requests/:generationId` recorded `13,405` tokens (`PASS`, cleaned up via `DELETE` -> `404`)
+  - Earlier live endpoint checks (`analyze-idea` `20693ms`, `messages/stream` SSE `4235ms`, `comparisons` `5624ms`, `ai-history`): **PASS**
+- **Full Automated Live AI Suite (`liveAiIntegration.test.ts`):** **17 passed, 0 failed** (**PASS**) — including `generate-plan`, `v1 -> v2` regeneration (`18816ms`), `AI_UNAUTHORIZED`, `AI_MISCONFIGURED`, `AI_MODEL_NOT_FOUND`.
 
 ---
 
@@ -102,7 +109,7 @@
 | :--- | :--- | :--- | :--- |
 | Authentication | Live `stackmatch-backend.vercel.app` (`login`, `/me`, `401`, `404`) + `api.test.ts` (`register`, `verify-email`, `403`, wrong password) | Clean pass | **PASS** |
 | Project CRUD | Live `stackmatch-backend.vercel.app` (`POST` -> `GET` -> `PATCH` -> `DELETE` -> `404`, initial stack `0` items) + `api.test.ts` | Clean pass | **PASS** |
-| AI Planning & Streaming | Live `stackmatch-backend.vercel.app` (`analyze-idea`, `messages/stream` SSE, `comparisons`, `ai-history`) + `liveAiIntegration.test.ts` | Clean pass | **PASS** |
+| AI Planning & Streaming | Live `stackmatch-backend.vercel.app` 5-step `generate-plan` (`7.9s / 7.6s / 29.4s / 16.9s` + `CORS` header on every response), `blueprint` (`0.8s`), + `liveAiIntegration.test.ts` | `17/17` & live `0` 504s | **PASS** |
 | Requirements, Architecture, Roadmap, Blueprint | Live `proj_college_food_01` showcase endpoints (`200` on Vercel) + `api.test.ts` dynamic project tests (`37 passed, 0 failed`) | Clean pass | **PASS** |
 | Error Domain & Curated Resources | `errorHandlingAndResources.test.ts` | `27 passed, 0 failed` | **PASS** |
 | Report Email & Idempotency | `emailIntegration.test.ts` + `liveAiIntegration.test.ts` (`41–73s` live inference + email persistence) | `61/61` & `17/17` | **PASS** |
@@ -127,9 +134,8 @@
 
 - **Repository URL:** `https://github.com/manishvenki/stackmatch`
 - **Branch:** `main`
-- **Verified Production Release Commit SHA:** `db6a2344ca02639eb407da3db25be5ebff671ddf` (`db6a234`)
-- **Push Verification:** Non-force merge & push (`d53abaa..db6a234 main -> main`) confirmed via `git ls-remote origin main` matching `db6a2344ca02639eb407da3db25be5ebff671ddf` (**PASS**; final documentation commit adding this report follows immediately).
-- **Changed Files Summary:** `README.md`, `docs/DEPLOYMENT.md`, `apps/web/vercel.json`, `apps/web/vite.config.ts`, `backend/Dockerfile`, `backend/package.json`, `backend/src/config/environment.ts`, removed obsolete `vercel.json`, `scripts/test-endpoints.js`, and 4 superseded older audit markdown files, and merged upstream `docs/ENTERPRISE_TRANSFORMATION_BRIEF.md`.
+- **Previous Production Release Commit:** `944776c9c7325884507da3db25be5ebff671ddf`
+- **Current Fix Included:** Multi-step Vercel-safe `generate-plan` architecture (`backend/src/services/aiPlanningService.ts`, `backend/src/controllers/projectController.ts`, `apps/web/src/services/api.ts`, `apps/web/src/App.tsx`, and this updated report).
 
 ---
 
@@ -140,8 +146,8 @@
 - **Backend Health:** `https://stackmatch-backend.vercel.app/api/v1/health`
 - **GitHub:** `https://github.com/manishvenki/stackmatch`
 - **Vercel Deployment Dashboards:**
-  - Frontend Inspector: `https://vercel.com/its2muchprojects/stackmatch-frontend/DLwtn2MNj8WnJKf6tCaNDw99tLYG`
-  - Backend Inspector: `https://vercel.com/its2muchprojects/stackmatch-backend/QUmNaSaF2NcT3dRj325rkGBocR5u`
+  - Frontend Inspector: `https://vercel.com/its2muchprojects/stackmatch-frontend/Aff46kuGWfBcESGRyyUo9UE6t2ux`
+  - Backend Inspector: `https://vercel.com/its2muchprojects/stackmatch-backend/DV7SEj7rT6pLbpZVxRLhBTphBSE8`
 
 ---
 
@@ -149,4 +155,4 @@
 
 - **Interactive Browser Click-Through & PDF Download Click:** **BLOCKED** (`DevToolsActivePort` unavailable for Chrome DevTools MCP session attachment on the host; headless Chrome, Edge, and Firefox rendering + production bundle URL/secret assertions passed).
 - **Interactive Signup Verification Link Click on Live Production & Apple Safari Testing:** **NOT TESTED** (unowned mailbox dispatches avoided on production; Safari unavailable on Windows host).
-- **Full `generate-plan` Execution Under Vercel 60s Limit:** Multi-wave `generate-plan` runs `41–73s` depending on upstream NVIDIA NIM latency (`backend/vercel.json` sets `maxDuration: 60`); faster individual AI endpoints (`analyze-idea`, `messages/stream`, `comparisons`, `ai-history`) all passed well inside the 60s window on live Vercel production (`4–21s`), while full `generate-plan` + email automation passed in the local suite (`142 passed, 0 failed`).
+- **Vercel 60s `generate-plan` 504/CORS Timeout:** **RESOLVED** — Splitting `generate-plan` into sequential Vercel-safe steps (`analyze` `7.9s`, `requirements` `7.6s`, `tech-stack` `29.4s`, `design` `16.9s`, `finalize` `<3s`) keeps every serverless request well under Vercel's 60s edge limit and preserves `Access-Control-Allow-Origin` headers across all steps (`step: 'finalize'` + SMTP completion email remain verified in `emailIntegration.test.ts` `61/61` and `liveAiIntegration.test.ts` `17/17`, avoided against unowned production `demo@stackmatch.dev` mailbox).

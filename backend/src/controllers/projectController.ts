@@ -1,6 +1,6 @@
 import { Response } from 'express';
 import { store } from '../services/store';
-import { aiPlanningService } from '../services/aiPlanningService';
+import { aiPlanningService, sumUsage } from '../services/aiPlanningService';
 import { AiServiceError, openCodeAiService } from '../services/openCodeAiService';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { sendReportCompletionNotification } from './reportController';
@@ -327,8 +327,15 @@ export const generatePlan = async (req: AuthenticatedRequest, res: Response) => 
   const bodyIdem = typeof req.body?.idempotencyKey === 'string' ? req.body.idempotencyKey : undefined;
   const idempotencyKey = (bodyIdem || headerIdem || '').trim() || undefined;
   const clientRequestId = typeof req.body?.requestId === 'string' ? req.body.requestId.trim() : undefined;
+  const rawStep = typeof req.body?.step === 'string' ? req.body.step.trim().toLowerCase() : 'full';
+  const step: 'analyze' | 'requirements' | 'tech-stack' | 'foundation' | 'design' | 'finalize' | 'full' = (
+    ['analyze', 'requirements', 'tech-stack', 'foundation', 'design', 'finalize', 'full'].includes(rawStep) ? rawStep : 'full'
+  ) as any;
 
-  if (idempotencyKey) {
+  if (
+    idempotencyKey &&
+    (step === 'full' || step === 'analyze' || step === 'requirements' || step === 'foundation' || step === 'finalize')
+  ) {
     const existingReport = await store.findReportByIdempotencyKey(req.user.id, id, idempotencyKey);
     if (existingReport) {
       await store.hydrateProjectPlan(id);
@@ -381,24 +388,42 @@ export const generatePlan = async (req: AuthenticatedRequest, res: Response) => 
     .join('\n\n');
 
   const existingVersionInfo = await store.getPlanVersion(id);
-  const generation = await store.createAiGenerationRecord({
-    projectId: id,
-    userId: req.user.id,
-    operation: 'generate-plan',
-    prompt: promptText.slice(0, 6000),
-    normalizedRequirements: {
-      projectName: project.name,
-      category: project.category,
-      targetUsers: project.summary?.primaryUsers,
-      goals: project.summary?.goals,
-      clientRequestId,
-    },
-    model: openCodeAiService.getPrimaryModel(),
-    provider: openCodeAiService.getProviderName(),
-    status: 'processing',
-    stage: 'Understanding your project requirements...',
-    version: existingVersionInfo.version + 1,
-  });
+  const foundGen =
+    clientRequestId &&
+    (step === 'requirements' || step === 'tech-stack' || step === 'foundation' || step === 'design' || step === 'finalize')
+      ? await store.getAiGenerationById(clientRequestId)
+      : null;
+  const existingGen = foundGen && foundGen.projectId === id ? foundGen : null;
+
+  const generation =
+    existingGen ||
+    (await store.createAiGenerationRecord({
+      projectId: id,
+      userId: req.user.id,
+      operation: 'generate-plan',
+      prompt: promptText.slice(0, 6000),
+      normalizedRequirements: {
+        projectName: project.name,
+        category: project.category,
+        targetUsers: project.summary?.primaryUsers,
+        goals: project.summary?.goals,
+        clientRequestId,
+      },
+      model: openCodeAiService.getPrimaryModel(),
+      provider: openCodeAiService.getProviderName(),
+      status: 'processing',
+      stage:
+        step === 'requirements'
+          ? 'Scoping functional and non-functional requirements...'
+          : step === 'tech-stack' || step === 'foundation'
+          ? 'Evaluating requirements and comparing suitable technologies...'
+          : step === 'design'
+          ? 'Designing application architecture & AI delivery roadmap...'
+          : step === 'finalize'
+          ? 'Validating generated output and saving blueprint...'
+          : 'Understanding your project requirements...',
+      version: existingVersionInfo.version + 1,
+    }));
 
   const abortController = new AbortController();
   res.on('close', () => {
@@ -406,58 +431,365 @@ export const generatePlan = async (req: AuthenticatedRequest, res: Response) => 
   });
 
   try {
-    const planResult = await aiPlanningService.generateCompleteProjectPlan({
-      project,
-      promptText,
-      onboarding: ownerUser.onboardingResponses || null,
-      signal: abortController.signal,
-      onStageChange: async (stage) => {
-        await store.updateAiGenerationRecord(generation.id, { stage });
-      },
-    });
+    if (step === 'analyze') {
+      await store.hydrateProjectPlan(id);
+      const { analysis, usage, model } = await aiPlanningService.analyzeIdea(promptText, project.name, {
+        project,
+        onboarding: ownerUser.onboardingResponses || null,
+        signal: abortController.signal,
+      });
 
-    // Save validated AI domain artifacts into store & MongoDB ProjectPlan
-    await store.setAnalysis(id, planResult.analysis);
-    await store.setRequirements(id, planResult.requirements);
-    await store.setTechnologies(id, planResult.technologies);
-    await store.setComparisons(id, planResult.comparisons);
-    await store.setComparisonForCategory(id, planResult.comparisons.category, planResult.comparisons);
-    await store.setArchitecture(id, planResult.architecture);
-    await store.setArchitectureDesign(id, planResult.architectureDesign);
-    await store.setValidationReport(id, planResult.validationReport);
-    await store.setComplexityInsight(id, planResult.complexityInsight);
-    await store.setRoadmap(id, planResult.roadmap);
-    await store.setResources(id, planResult.resources);
-    await store.setProjectContextSnapshot(id, planResult.context);
+      await store.setAnalysis(id, analysis);
+      await store.updateProject(id, {
+        problemStatement: analysis.problemStatement,
+        summary: {
+          projectType: analysis.platformRequirements.join(' + ') || 'Software Application',
+          primaryUsers: analysis.targetUsers,
+          industry: project.category || 'Software & Technology',
+          keyFeatures: analysis.coreFeatures?.length ? analysis.coreFeatures.slice(0, 5) : project.summary?.keyFeatures || [],
+          estimatedComplexity: project.summary?.estimatedComplexity || 'Medium',
+          estimatedTimeline: project.summary?.estimatedTimeline || 'Pending AI roadmap',
+          goals: analysis.mainGoals,
+          targetAudience: analysis.targetUsers,
+          constraints: analysis.constraints,
+          assumptions: analysis.assumptions,
+          userRoles: analysis.targetUsers,
+        },
+      });
+      await store.persistProjectPlan(id, req.user.id, {
+        archivePreviousVersion: false,
+        generationId: generation.id,
+        model,
+      });
+      await store.updateAiGenerationRecord(generation.id, {
+        stage: 'Evaluating requirements and comparing suitable technologies...',
+        model,
+        usage,
+      });
+
+      return res.json({
+        success: true,
+        data: {
+          step: 'analyze',
+          generationId: generation.id,
+          analysis,
+        },
+      });
+    }
+
+    if (step === 'requirements') {
+      await store.hydrateProjectPlan(id);
+      const existingAnalysis = await store.getAnalysis(id);
+      const reqRes = await aiPlanningService.generateRequirements({
+        project,
+        analysis: existingAnalysis || undefined,
+        prompt: promptText,
+        onboarding: ownerUser.onboardingResponses || null,
+        signal: abortController.signal,
+      });
+
+      await store.setRequirements(id, reqRes.requirements);
+      await store.updateProject(id, {
+        summary: {
+          projectType: project.summary?.projectType || 'Software Application',
+          primaryUsers: existingAnalysis?.targetUsers || project.summary?.primaryUsers || [],
+          industry: project.category || 'Software & Technology',
+          keyFeatures: reqRes.requirements.slice(0, 5).map((r) => r.title),
+          estimatedComplexity: project.summary?.estimatedComplexity || 'Medium',
+          estimatedTimeline: project.summary?.estimatedTimeline || 'Pending AI roadmap',
+          goals: existingAnalysis?.mainGoals || project.summary?.goals || [],
+          targetAudience: existingAnalysis?.targetUsers || project.summary?.targetAudience || [],
+          constraints: existingAnalysis?.constraints || project.summary?.constraints || [],
+          assumptions: existingAnalysis?.assumptions || project.summary?.assumptions || [],
+          userRoles: existingAnalysis?.targetUsers || project.summary?.userRoles || [],
+        },
+      });
+      await store.persistProjectPlan(id, req.user.id, {
+        archivePreviousVersion: false,
+        generationId: generation.id,
+        model: reqRes.model,
+      });
+
+      const mergedUsage = existingGen?.usage ? sumUsage([existingGen.usage, reqRes.usage]) : reqRes.usage;
+      await store.updateAiGenerationRecord(generation.id, {
+        stage: 'Evaluating requirements and comparing suitable technologies...',
+        model: mergedUsage.model,
+        usage: mergedUsage,
+      });
+
+      return res.json({
+        success: true,
+        data: {
+          step: 'requirements',
+          generationId: generation.id,
+          requirements: reqRes.requirements,
+        },
+      });
+    }
+
+    if (step === 'tech-stack') {
+      await store.hydrateProjectPlan(id);
+      const existingAnalysis = await store.getAnalysis(id);
+      const existingRequirements = await store.getRequirements(id);
+      const stackRes = await aiPlanningService.recommendTechStack({
+        project,
+        requirements: existingRequirements,
+        analysis: existingAnalysis || undefined,
+        onboarding: ownerUser.onboardingResponses || null,
+        signal: abortController.signal,
+      });
+
+      await store.setTechnologies(id, stackRes.technologies);
+      await store.setComparisons(id, stackRes.comparisons);
+      await store.setComparisonForCategory(id, stackRes.comparisons.category, stackRes.comparisons);
+      await store.updateProject(id, {
+        summary: {
+          projectType: project.summary?.projectType || 'Software Application',
+          primaryUsers: existingAnalysis?.targetUsers || project.summary?.primaryUsers || [],
+          industry: project.category || 'Software & Technology',
+          keyFeatures: existingRequirements.length
+            ? existingRequirements.slice(0, 5).map((r) => r.title)
+            : project.summary?.keyFeatures || [],
+          estimatedComplexity: stackRes.estimatedComplexity,
+          estimatedTimeline: stackRes.estimatedTimeline,
+          goals: existingAnalysis?.mainGoals || project.summary?.goals || [],
+          targetAudience: existingAnalysis?.targetUsers || project.summary?.targetAudience || [],
+          constraints: existingAnalysis?.constraints || project.summary?.constraints || [],
+          assumptions: existingAnalysis?.assumptions || project.summary?.assumptions || [],
+          userRoles: existingAnalysis?.targetUsers || project.summary?.userRoles || [],
+        },
+      });
+      await store.persistProjectPlan(id, req.user.id, {
+        archivePreviousVersion: false,
+        generationId: generation.id,
+        model: stackRes.model,
+      });
+
+      const mergedUsage = existingGen?.usage ? sumUsage([existingGen.usage, stackRes.usage]) : stackRes.usage;
+      await store.updateAiGenerationRecord(generation.id, {
+        stage: 'Designing application architecture & AI delivery roadmap...',
+        model: mergedUsage.model,
+        usage: mergedUsage,
+      });
+
+      return res.json({
+        success: true,
+        data: {
+          step: 'tech-stack',
+          generationId: generation.id,
+          techStack: stackRes.technologies,
+          technologies: stackRes.technologies,
+          comparisons: stackRes.comparisons,
+          estimatedComplexity: stackRes.estimatedComplexity,
+          estimatedTimeline: stackRes.estimatedTimeline,
+          budgetEstimate: stackRes.budgetEstimate,
+        },
+      });
+    }
+
+    if (step === 'foundation') {
+      await store.hydrateProjectPlan(id);
+      const existingAnalysis = await store.getAnalysis(id);
+      const foundation = await aiPlanningService.generatePlanFoundation({
+        project,
+        promptText,
+        onboarding: ownerUser.onboardingResponses || null,
+        existingAnalysis,
+        signal: abortController.signal,
+      });
+
+      await store.setAnalysis(id, foundation.analysis);
+      await store.setRequirements(id, foundation.requirements);
+      await store.setTechnologies(id, foundation.technologies);
+      await store.setComparisons(id, foundation.comparisons);
+      await store.setComparisonForCategory(id, foundation.comparisons.category, foundation.comparisons);
+      await store.updateProject(id, {
+        problemStatement: foundation.analysis.problemStatement,
+        summary: {
+          projectType: foundation.analysis.platformRequirements.join(' + ') || 'Software Application',
+          primaryUsers: foundation.analysis.targetUsers,
+          industry: project.category || 'Software & Technology',
+          keyFeatures: foundation.requirements.slice(0, 5).map((r) => r.title),
+          estimatedComplexity: foundation.estimatedComplexity,
+          estimatedTimeline: foundation.estimatedTimeline,
+          goals: foundation.analysis.mainGoals,
+          targetAudience: foundation.analysis.targetUsers,
+          constraints: foundation.analysis.constraints,
+          assumptions: foundation.analysis.assumptions,
+          userRoles: foundation.analysis.targetUsers,
+        },
+      });
+      await store.persistProjectPlan(id, req.user.id, {
+        archivePreviousVersion: false,
+        generationId: generation.id,
+        model: foundation.model,
+      });
+      const mergedUsage = existingGen?.usage ? sumUsage([existingGen.usage, foundation.usage]) : foundation.usage;
+      await store.updateAiGenerationRecord(generation.id, {
+        stage: 'Designing application architecture & AI delivery roadmap...',
+        model: mergedUsage.model,
+        usage: mergedUsage,
+      });
+
+      return res.json({
+        success: true,
+        data: {
+          step: 'foundation',
+          generationId: generation.id,
+          analysis: foundation.analysis,
+          requirements: foundation.requirements,
+          techStack: foundation.technologies,
+          technologies: foundation.technologies,
+          comparisons: foundation.comparisons,
+          estimatedComplexity: foundation.estimatedComplexity,
+          estimatedTimeline: foundation.estimatedTimeline,
+          budgetEstimate: foundation.budgetEstimate,
+        },
+      });
+    }
+
+    if (step === 'design') {
+      await store.hydrateProjectPlan(id);
+      const analysis = await store.getAnalysis(id);
+      const requirements = await store.getRequirements(id);
+      const technologies = await store.getTechnologies(id);
+      if (!requirements.length || !technologies.length) {
+        throw new AiServiceError(
+          'AI_MALFORMED_RESPONSE',
+          'Requirements and technology stack must be generated before architecture synthesis.',
+          400,
+          false
+        );
+      }
+
+      const design = await aiPlanningService.generatePlanDesign({
+        project,
+        analysis,
+        requirements,
+        technologies,
+        estimatedComplexity: project.summary?.estimatedComplexity,
+        estimatedTimeline: project.summary?.estimatedTimeline,
+        signal: abortController.signal,
+      });
+
+      await store.setArchitecture(id, design.architecture);
+      await store.setArchitectureDesign(id, design.architectureDesign);
+      await store.setValidationReport(id, design.validationReport);
+      await store.setComplexityInsight(id, design.complexityInsight);
+      await store.setRoadmap(id, design.roadmap);
+      await store.setResources(id, design.resources);
+      await store.setProjectContextSnapshot(id, design.context);
+      await store.persistProjectPlan(id, req.user.id, {
+        archivePreviousVersion: false,
+        generationId: generation.id,
+        model: design.model,
+      });
+
+      const mergedUsage = existingGen?.usage ? sumUsage([existingGen.usage, design.usage]) : design.usage;
+      await store.updateAiGenerationRecord(generation.id, {
+        stage: 'Validating generated output and saving blueprint...',
+        model: mergedUsage.model,
+        usage: mergedUsage,
+      });
+
+      return res.json({
+        success: true,
+        data: {
+          step: 'design',
+          generationId: generation.id,
+          architecture: design.architecture,
+          architectureDesign: design.architectureDesign,
+          validation: design.validationReport,
+          risks: design.complexityInsight,
+          roadmap: design.roadmap,
+          resources: design.resources,
+          context: design.context,
+        },
+      });
+    }
+
+    if (step === 'full') {
+      const planResult = await aiPlanningService.generateCompleteProjectPlan({
+        project,
+        promptText,
+        onboarding: ownerUser.onboardingResponses || null,
+        signal: abortController.signal,
+        onStageChange: async (stage) => {
+          await store.updateAiGenerationRecord(generation.id, { stage });
+        },
+      });
+
+      // Save validated AI domain artifacts into store & MongoDB ProjectPlan
+      await store.setAnalysis(id, planResult.analysis);
+      await store.setRequirements(id, planResult.requirements);
+      await store.setTechnologies(id, planResult.technologies);
+      await store.setComparisons(id, planResult.comparisons);
+      await store.setComparisonForCategory(id, planResult.comparisons.category, planResult.comparisons);
+      await store.setArchitecture(id, planResult.architecture);
+      await store.setArchitectureDesign(id, planResult.architectureDesign);
+      await store.setValidationReport(id, planResult.validationReport);
+      await store.setComplexityInsight(id, planResult.complexityInsight);
+      await store.setRoadmap(id, planResult.roadmap);
+      await store.setResources(id, planResult.resources);
+      await store.setProjectContextSnapshot(id, planResult.context);
+      await store.updateAiGenerationRecord(generation.id, {
+        model: planResult.model,
+        usage: planResult.usage,
+      });
+      await store.updateProject(id, {
+        problemStatement: planResult.analysis.problemStatement,
+        summary: {
+          projectType: planResult.analysis.platformRequirements.join(' + ') || 'Software Application',
+          primaryUsers: planResult.analysis.targetUsers,
+          industry: project.category || 'Software & Technology',
+          keyFeatures: planResult.requirements.slice(0, 5).map((r) => r.title),
+          estimatedComplexity: planResult.estimatedComplexity,
+          estimatedTimeline: planResult.estimatedTimeline,
+          goals: planResult.analysis.mainGoals,
+          targetAudience: planResult.analysis.targetUsers,
+          constraints: planResult.analysis.constraints,
+          assumptions: planResult.analysis.assumptions,
+          userRoles: planResult.analysis.targetUsers,
+        },
+      });
+    } else {
+      await store.hydrateProjectPlan(id);
+    }
+
+    const analysis = await store.getAnalysis(id);
+    const context = await store.getProjectContextSnapshot(id);
+    const requirements = await store.getRequirements(id);
+    const technologies = await store.getTechnologies(id);
+    const comparisons = await store.getComparisons(id);
+    const architecture = await store.getArchitecture(id);
+    const architectureDesign = await store.getArchitectureDesign(id);
+    const validationReport = await store.getValidationReport(id);
+    const complexityInsight = await store.getComplexityInsight(id);
+    const roadmap = await store.getRoadmap(id);
+    const resources = await store.getResources(id);
+    const foundActiveGen = await store.getAiGenerationById(generation.id);
+    const activeGen = foundActiveGen && foundActiveGen.projectId === id ? foundActiveGen : null;
+    const finalModel = activeGen?.model || openCodeAiService.getPrimaryModel();
+    const finalProvider = activeGen?.provider || openCodeAiService.getProviderName();
+    const finalUsage = activeGen?.usage;
 
     const newVersion = await store.persistProjectPlan(id, req.user.id, {
       archivePreviousVersion: existingVersionInfo.version > 0,
       generationId: generation.id,
-      model: planResult.model,
+      model: finalModel,
     });
 
+    const latestProj = (await store.getProjectById(id)) || project;
     const updatedProject = await store.updateProject(id, {
       currentStage: 'finalize',
       status: 'in-progress',
-      problemStatement: planResult.analysis.problemStatement,
-      summary: {
-        projectType: planResult.analysis.platformRequirements.join(' + ') || 'Software Application',
-        primaryUsers: planResult.analysis.targetUsers,
-        industry: project.category || 'Software & Technology',
-        keyFeatures: planResult.requirements.slice(0, 5).map((r) => r.title),
-        estimatedComplexity: planResult.estimatedComplexity,
-        estimatedTimeline: planResult.estimatedTimeline,
-        goals: planResult.analysis.mainGoals,
-        targetAudience: planResult.analysis.targetUsers,
-        constraints: planResult.analysis.constraints,
-        assumptions: planResult.analysis.assumptions,
-        userRoles: planResult.analysis.targetUsers,
-      },
+      ...(analysis?.problemStatement ? { problemStatement: analysis.problemStatement } : {}),
+      ...(latestProj.summary ? { summary: latestProj.summary } : {}),
     });
 
     const blueprint = await store.getBlueprint(id, {
-      model: planResult.model,
-      provider: planResult.provider,
+      model: finalModel,
+      provider: finalProvider,
       generationId: generation.id,
       version: newVersion,
     });
@@ -465,10 +797,10 @@ export const generatePlan = async (req: AuthenticatedRequest, res: Response) => 
     if (
       !blueprint ||
       !blueprint.sections?.length ||
-      planResult.requirements.length === 0 ||
-      planResult.technologies.length === 0 ||
-      planResult.architecture.length === 0 ||
-      planResult.roadmap.length === 0
+      requirements.length === 0 ||
+      technologies.length === 0 ||
+      architecture.length === 0 ||
+      roadmap.length === 0
     ) {
       throw new AiServiceError(
         'AI_MALFORMED_RESPONSE',
@@ -503,13 +835,13 @@ export const generatePlan = async (req: AuthenticatedRequest, res: Response) => 
     const completedGen = await store.updateAiGenerationRecord(generation.id, {
       status: 'completed',
       stage: 'completed',
-      model: planResult.model,
-      usage: planResult.usage,
+      model: finalModel,
+      usage: finalUsage,
       version: newVersion,
       result: {
         reportId: finalReport.id,
-        technologiesCount: planResult.technologies.length,
-        requirementsCount: planResult.requirements.length,
+        technologiesCount: technologies.length,
+        requirementsCount: requirements.length,
       },
       completedAt: new Date().toISOString(),
     });
@@ -518,18 +850,18 @@ export const generatePlan = async (req: AuthenticatedRequest, res: Response) => 
       success: true,
       data: {
         project: updatedProject,
-        analysis: planResult.analysis,
-        context: planResult.context,
-        requirements: planResult.requirements,
-        techStack: planResult.technologies,
-        technologies: planResult.technologies,
-        comparisons: planResult.comparisons,
-        architecture: planResult.architecture,
-        architectureDesign: planResult.architectureDesign,
-        validation: planResult.validationReport,
-        risks: planResult.complexityInsight,
-        roadmap: planResult.roadmap,
-        resources: planResult.resources,
+        analysis,
+        context,
+        requirements,
+        techStack: technologies,
+        technologies,
+        comparisons,
+        architecture,
+        architectureDesign,
+        validation: validationReport,
+        risks: complexityInsight,
+        roadmap,
+        resources,
         blueprint,
         report: finalReport,
         generation: completedGen,

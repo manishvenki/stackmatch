@@ -629,22 +629,17 @@ function AppContent() {
     const controller = new AbortController();
     planAbortRef.current = controller;
     setIsGeneratingPlan(true);
-    setPlanGenerationStage('Understanding your project requirements...');
+    setPlanGenerationStage('Evaluating requirements and comparing suitable technologies...');
     const idempotencyKey = `gen_${activeProject.id}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
-    // Poll AI history lightly while generation is running to reflect exact backend pipeline stage
-    const stagePoll = setInterval(async () => {
-      try {
-        const hist = await api.getAiHistory(activeProject.id);
-        const latest = hist?.generations?.[0];
-        if (latest && latest.status === 'processing' && latest.stage) {
-          setPlanGenerationStage(latest.stage);
-        }
-      } catch (_) {}
-    }, 2000);
-
     try {
-      const plan = await api.generatePlan(activeProject.id, idempotencyKey, undefined, controller.signal);
+      const plan = await api.generatePlan(
+        activeProject.id,
+        idempotencyKey,
+        undefined,
+        controller.signal,
+        (stage) => setPlanGenerationStage(stage)
+      );
       if (plan) {
         if (plan.requirements?.length) setRequirements(plan.requirements);
         const techs = plan.technologies || plan.techStack;
@@ -729,7 +724,6 @@ function AppContent() {
         });
       }
     } finally {
-      clearInterval(stagePoll);
       setIsGeneratingPlan(false);
       setPlanGenerationStage(null);
       planAbortRef.current = null;

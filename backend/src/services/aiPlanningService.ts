@@ -60,7 +60,7 @@ function formatProjectContextBlock(project: Project | null): string {
     .join('\n');
 }
 
-function sumUsage(usages: AiProviderUsage[]): AiProviderUsage {
+export function sumUsage(usages: AiProviderUsage[]): AiProviderUsage {
   const last = usages[usages.length - 1];
   return {
     promptTokens: usages.reduce((acc, u) => acc + (u?.promptTokens || 0), 0),
@@ -339,7 +339,7 @@ ${cleanPrompt}
    */
   public async generateRequirements(params: {
     project: Project;
-    analysis: IdeaAnalysisResult;
+    analysis?: IdeaAnalysisResult | null;
     prompt: string;
     onboarding?: UserOnboardingData | null;
     signal?: AbortSignal;
@@ -367,13 +367,17 @@ Return strictly valid JSON:
 ${formatProjectContextBlock(params.project)}
 User Profile: ${formatOnboardingContext(params.onboarding)}
 </PROJECT>
-<IDEA_ANALYSIS>
+${
+  params.analysis
+    ? `<IDEA_ANALYSIS>
 Problem: ${params.analysis.problemStatement}
 Target Users: ${params.analysis.targetUsers.join(', ')}
 Platforms: ${params.analysis.platformRequirements.join(', ')}
 Core Features: ${(params.analysis.coreFeatures || []).join(', ')}
 Constraints: ${params.analysis.constraints.join('; ')}
-</IDEA_ANALYSIS>
+</IDEA_ANALYSIS>`
+    : ''
+}
 <CONVERSATION_AND_NOTES>
 ${sanitizeUserPrompt(params.prompt, 4000)}
 </CONVERSATION_AND_NOTES>`;
@@ -853,6 +857,142 @@ ${reqSummary}
   }
 
   /**
+   * Wave 1: Generates problem analysis, requirements, and evaluated technology stack in parallel.
+   */
+  public async generatePlanFoundation(params: {
+    project: Project;
+    promptText: string;
+    onboarding?: UserOnboardingData | null;
+    existingAnalysis?: IdeaAnalysisResult | null;
+    signal?: AbortSignal;
+  }): Promise<{
+    analysis: IdeaAnalysisResult;
+    requirements: Requirement[];
+    technologies: Technology[];
+    comparisons: TechComparisonGroup;
+    estimatedComplexity: 'Low' | 'Medium' | 'High';
+    estimatedTimeline: string;
+    budgetEstimate: string;
+    usage: AiProviderUsage;
+    model: string;
+    provider: string;
+  }> {
+    const usages: AiProviderUsage[] = [];
+    const existingAnalysis = params.existingAnalysis || null;
+    const analysisPromise: Promise<{ analysis: IdeaAnalysisResult; usage: AiProviderUsage | null }> =
+      existingAnalysis
+        ? Promise.resolve({
+            analysis: existingAnalysis,
+            usage: null,
+          })
+        : this.analyzeIdea(params.promptText, params.project.name, {
+            project: params.project,
+            onboarding: params.onboarding,
+            signal: params.signal,
+          });
+
+    const [analysisRes, reqRes, stackRes] = await Promise.all([
+      analysisPromise,
+      this.generateRequirements({
+        project: params.project,
+        analysis: existingAnalysis || undefined,
+        prompt: params.promptText,
+        onboarding: params.onboarding,
+        signal: params.signal,
+      }),
+      this.recommendTechStack({
+        project: params.project,
+        requirements: [],
+        analysis: existingAnalysis || undefined,
+        onboarding: params.onboarding,
+        signal: params.signal,
+      }),
+    ]);
+
+    if (analysisRes.usage) usages.push(analysisRes.usage);
+    usages.push(reqRes.usage, stackRes.usage);
+
+    const totalUsage = sumUsage(usages);
+    return {
+      analysis: analysisRes.analysis,
+      requirements: reqRes.requirements,
+      technologies: stackRes.technologies,
+      comparisons: stackRes.comparisons,
+      estimatedComplexity: stackRes.estimatedComplexity,
+      estimatedTimeline: stackRes.estimatedTimeline,
+      budgetEstimate: stackRes.budgetEstimate,
+      usage: totalUsage,
+      model: totalUsage.model,
+      provider: totalUsage.provider,
+    };
+  }
+
+  /**
+   * Wave 2: Generates tailored system architecture, risks, roadmap, and resources in parallel.
+   */
+  public async generatePlanDesign(params: {
+    project: Project;
+    analysis?: IdeaAnalysisResult | null;
+    requirements: Requirement[];
+    technologies: Technology[];
+    estimatedComplexity?: 'Low' | 'Medium' | 'High';
+    estimatedTimeline?: string;
+    budgetEstimate?: string;
+    signal?: AbortSignal;
+  }): Promise<{
+    architecture: ArchitectureNode[];
+    architectureDesign: ArchitectureDesignDetails;
+    validationReport: ArchitectureValidationReport;
+    complexityInsight: ProjectComplexityInsight;
+    roadmap: RoadmapPhase[];
+    resources: ResourceItem[];
+    context: ProjectContext;
+    usage: AiProviderUsage;
+    model: string;
+    provider: string;
+  }> {
+    const [archRes, roadmapRes] = await Promise.all([
+      this.generateArchitectureAndRisks({
+        project: params.project,
+        requirements: params.requirements,
+        technologies: params.technologies,
+        analysis: params.analysis || null,
+        signal: params.signal,
+      }),
+      this.generateRoadmapAndResources({
+        project: params.project,
+        requirements: params.requirements,
+        technologies: params.technologies,
+        signal: params.signal,
+      }),
+    ]);
+
+    const context = this.synthesizeProjectContext({
+      project: params.project,
+      requirements: params.requirements,
+      technologies: params.technologies,
+      analysis: params.analysis || null,
+      estimatedComplexity: params.estimatedComplexity,
+      estimatedTimeline: params.estimatedTimeline,
+      budgetEstimate: params.budgetEstimate,
+    });
+
+    const totalUsage = sumUsage([archRes.usage, roadmapRes.usage]);
+    return {
+      architecture: archRes.architecture,
+      architectureDesign: archRes.architectureDesign,
+      validationReport: archRes.validationReport,
+      complexityInsight: archRes.complexityInsight,
+      roadmap: roadmapRes.roadmap,
+      resources: roadmapRes.resources,
+      context,
+      usage: totalUsage,
+      model: totalUsage.model,
+      provider: totalUsage.provider,
+    };
+  }
+
+  /**
    * Orchestrates complete live AI project plan generation with progress callbacks.
    */
   public async generateCompleteProjectPlan(params: {
@@ -880,80 +1020,43 @@ ${reqSummary}
     model: string;
     provider: string;
   }> {
-    const usages: AiProviderUsage[] = [];
-
-    await params.onStageChange?.('Understanding your project requirements...');
-    const analysisRes = await this.analyzeIdea(params.promptText, params.project.name, {
+    await params.onStageChange?.('Evaluating requirements and comparing suitable technologies...');
+    const foundation = await this.generatePlanFoundation({
       project: params.project,
+      promptText: params.promptText,
       onboarding: params.onboarding,
       signal: params.signal,
     });
-    usages.push(analysisRes.usage);
-
-    await params.onStageChange?.('Evaluating requirements and comparing suitable technologies...');
-    const [reqRes, stackRes] = await Promise.all([
-      this.generateRequirements({
-        project: params.project,
-        analysis: analysisRes.analysis,
-        prompt: params.promptText,
-        onboarding: params.onboarding,
-        signal: params.signal,
-      }),
-      this.recommendTechStack({
-        project: params.project,
-        requirements: [],
-        analysis: analysisRes.analysis,
-        onboarding: params.onboarding,
-        signal: params.signal,
-      }),
-    ]);
-    usages.push(reqRes.usage, stackRes.usage);
 
     await params.onStageChange?.('Designing application architecture & AI delivery roadmap...');
-    const [archRes, roadmapRes] = await Promise.all([
-      this.generateArchitectureAndRisks({
-        project: params.project,
-        requirements: reqRes.requirements,
-        technologies: stackRes.technologies,
-        analysis: analysisRes.analysis,
-        signal: params.signal,
-      }),
-      this.generateRoadmapAndResources({
-        project: params.project,
-        requirements: reqRes.requirements,
-        technologies: stackRes.technologies,
-        signal: params.signal,
-      }),
-    ]);
-    usages.push(archRes.usage, roadmapRes.usage);
-
-    await params.onStageChange?.('Validating generated output and saving blueprint...');
-    const context = this.synthesizeProjectContext({
+    const design = await this.generatePlanDesign({
       project: params.project,
-      requirements: reqRes.requirements,
-      technologies: stackRes.technologies,
-      analysis: analysisRes.analysis,
-      estimatedComplexity: stackRes.estimatedComplexity,
-      estimatedTimeline: stackRes.estimatedTimeline,
-      budgetEstimate: stackRes.budgetEstimate,
+      analysis: foundation.analysis,
+      requirements: foundation.requirements,
+      technologies: foundation.technologies,
+      estimatedComplexity: foundation.estimatedComplexity,
+      estimatedTimeline: foundation.estimatedTimeline,
+      budgetEstimate: foundation.budgetEstimate,
+      signal: params.signal,
     });
 
-    const totalUsage = sumUsage(usages);
+    await params.onStageChange?.('Validating generated output and saving blueprint...');
+    const totalUsage = sumUsage([foundation.usage, design.usage]);
     return {
-      analysis: analysisRes.analysis,
-      requirements: reqRes.requirements,
-      technologies: stackRes.technologies,
-      comparisons: stackRes.comparisons,
-      architecture: archRes.architecture,
-      architectureDesign: archRes.architectureDesign,
-      validationReport: archRes.validationReport,
-      complexityInsight: archRes.complexityInsight,
-      roadmap: roadmapRes.roadmap,
-      resources: roadmapRes.resources,
-      context,
-      estimatedComplexity: stackRes.estimatedComplexity,
-      estimatedTimeline: stackRes.estimatedTimeline,
-      budgetEstimate: stackRes.budgetEstimate,
+      analysis: foundation.analysis,
+      requirements: foundation.requirements,
+      technologies: foundation.technologies,
+      comparisons: foundation.comparisons,
+      architecture: design.architecture,
+      architectureDesign: design.architectureDesign,
+      validationReport: design.validationReport,
+      complexityInsight: design.complexityInsight,
+      roadmap: design.roadmap,
+      resources: design.resources,
+      context: design.context,
+      estimatedComplexity: foundation.estimatedComplexity,
+      estimatedTimeline: foundation.estimatedTimeline,
+      budgetEstimate: foundation.budgetEstimate,
       usage: totalUsage,
       model: totalUsage.model,
       provider: totalUsage.provider,

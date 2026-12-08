@@ -463,21 +463,93 @@ class ApiClient {
     projectId: string,
     idempotencyKey?: string,
     requestId?: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    onStageChange?: (stage: string) => void
   ): Promise<any> {
-    return this.request(
+    // Execute multi-wave live AI generation in 5 fast Vercel-safe steps (<25s each)
+    onStageChange?.('Understanding your project requirements...');
+    const analyzed = await this.request<any>(
       `/projects/${projectId}/generate-plan`,
       {
         method: 'POST',
         headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
         body: JSON.stringify({
+          step: 'analyze',
           ...(idempotencyKey ? { idempotencyKey } : {}),
           ...(requestId ? { requestId } : {}),
         }),
         signal,
       },
       'ai-planning',
-      90000
+      60000
+    );
+
+    if (analyzed?.report) {
+      return analyzed;
+    }
+
+    const generationId = analyzed?.generationId || requestId;
+
+    onStageChange?.('Scoping functional and non-functional requirements...');
+    await this.request<any>(
+      `/projects/${projectId}/generate-plan`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          step: 'requirements',
+          ...(generationId ? { requestId: generationId } : {}),
+        }),
+        signal,
+      },
+      'ai-planning',
+      60000
+    );
+
+    onStageChange?.('Evaluating requirements and comparing suitable technologies...');
+    await this.request<any>(
+      `/projects/${projectId}/generate-plan`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          step: 'tech-stack',
+          ...(generationId ? { requestId: generationId } : {}),
+        }),
+        signal,
+      },
+      'ai-planning',
+      60000
+    );
+
+    onStageChange?.('Designing application architecture & AI delivery roadmap...');
+    await this.request<any>(
+      `/projects/${projectId}/generate-plan`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          step: 'design',
+          ...(generationId ? { requestId: generationId } : {}),
+        }),
+        signal,
+      },
+      'ai-planning',
+      60000
+    );
+
+    onStageChange?.('Validating generated output and saving blueprint...');
+    return this.request<any>(
+      `/projects/${projectId}/generate-plan`,
+      {
+        method: 'POST',
+        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+        body: JSON.stringify({
+          step: 'finalize',
+          ...(idempotencyKey ? { idempotencyKey } : {}),
+          ...(generationId ? { requestId: generationId } : {}),
+        }),
+        signal,
+      },
+      'ai-planning',
+      30000
     );
   }
 
