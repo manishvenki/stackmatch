@@ -133,7 +133,7 @@ export const WorkspaceSettingsPage: React.FC<WorkspaceSettingsPageProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
             <div className="p-3.5 rounded-xl bg-[#F9FAFB] border border-[#E5E7EB]">
               <span className="text-[11px] font-semibold text-[#687280] block mb-1">
-                Account ID (MongoDB Key)
+                Account ID
               </span>
               <span className="font-mono text-[#111827] text-xs select-all">
                 {currentUser?.id || 'usr_local'}
@@ -223,15 +223,15 @@ export const WorkspaceSettingsPage: React.FC<WorkspaceSettingsPageProps> = ({
             <div className="space-y-3 text-xs text-[#4B5563]">
               <div className="flex items-start gap-2.5">
                 <Shield className="w-4 h-4 text-[#16A34A] shrink-0 mt-0.5" />
-                <span>JWT token authenticated with bcrypt credential hashing</span>
+                <span>Encrypted session authentication and protected credentials</span>
               </div>
               <div className="flex items-start gap-2.5">
                 <Database className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
-                <span>Projects and conversations isolated by user ID in MongoDB</span>
+                <span>Private project workspaces isolated to your account</span>
               </div>
               <div className="flex items-start gap-2.5">
                 <Key className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
-                <span>Zero client-side secrets exposure</span>
+                <span>Server-side API and credential isolation</span>
               </div>
             </div>
           </Card>
@@ -241,11 +241,6 @@ export const WorkspaceSettingsPage: React.FC<WorkspaceSettingsPageProps> = ({
             <p className="text-xs text-[#9CA3AF] leading-relaxed">
               Designed for entrepreneurs, technical teams, and students seeking to convert raw ideas into production architecture.
             </p>
-            <div className="pt-2">
-              <span className="text-[10px] text-[#9CA3AF] block font-mono">
-                Environment: Production Verified
-              </span>
-            </div>
           </Card>
         </div>
       </div>

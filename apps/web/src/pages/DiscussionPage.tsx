@@ -79,7 +79,7 @@ export const DiscussionPage: React.FC<DiscussionPageProps> = ({
               </Badge>
             </div>
             <p className="text-[11px] text-[#687280] hidden sm:block truncate">
-              Real-time scoping &amp; architectural reasoning via OpenCode AI
+              Interactive scoping &amp; architectural guidance
             </p>
           </div>
         </div>
@@ -222,7 +222,7 @@ export const DiscussionPage: React.FC<DiscussionPageProps> = ({
           />
           <div className="flex items-center justify-between text-[11px] text-[#9CA3AF] mt-2 px-1">
             <span>Press Enter to send, Shift + Enter for new line</span>
-            <span className="hidden sm:inline">Powered by live OpenCode AI inference • No mock responses</span>
+            <span className="hidden sm:inline">Powered by StackMatch AI</span>
           </div>
         </div>
       </div>

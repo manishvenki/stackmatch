@@ -112,7 +112,7 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({
             </div>
           </button>
           <span className="text-xs text-[#9CA3AF] bg-[#1F2937] px-3 py-1 rounded-full border border-[#374151]">
-            v2.0 Release
+            Planning Workspace
           </span>
         </div>
 
@@ -136,7 +136,7 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({
               { icon: Sparkles, text: 'AI scoping conversation tailored to your background' },
               { icon: Layers, text: 'Curated technology recommendations with trade-off analysis' },
               { icon: FileCheck, text: 'Exportable blueprints with authentic technology logos & checklists' },
-              { icon: Shield, text: 'Private project ownership and MongoDB cloud persistence' },
+              { icon: Shield, text: 'Private project ownership and persistent cloud storage' },
             ].map((item, idx) => {
               const Icon = item.icon;
               return (

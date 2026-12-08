@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, AlertCircle, ArrowRight, Sparkles, FileText, Bot, RefreshCw } from 'lucide-react';
+import { Eye, EyeOff, AlertCircle, ArrowRight, FileText, Bot, RefreshCw } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { StackMatchLogo } from '../components/brand/StackMatchLogo';
 import { User } from '../types';
@@ -132,25 +132,6 @@ export const SignInPage: React.FC<SignInPageProps> = ({
               </div>
             </div>
           )}
-
-          {/* Demo Helper Banner */}
-          <div className="p-3 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-between text-xs text-[#1E40AF]">
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#2563EB]" />
-              <span className="font-medium">Testing as Founder?</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('demo@stackmatch.dev');
-                setPassword('password123');
-                setError(null);
-              }}
-              className="font-bold text-[#2563EB] hover:underline cursor-pointer"
-            >
-              Fill Demo Credentials
-            </button>
-          </div>
 
           {/* Sign In Form */}
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -287,14 +268,14 @@ export const SignInPage: React.FC<SignInPageProps> = ({
             <div className="space-y-2">
               <h4 className="text-sm font-bold text-white">Full Architectural Synthesis</h4>
               <p className="text-xs text-[#9CA3AF] leading-relaxed">
-                Connect your product ideas directly with live OpenCode AI planning intelligence, MongoDB persistence, and multi-tier roadmap visualization.
+                Turn product concepts into structured requirements, tailored technology recommendations, and multi-tier roadmap visualizations.
               </p>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5 pt-2">
               <div className="p-2.5 rounded-lg bg-[#111827] border border-[#374151] flex items-center gap-2 text-xs">
                 <Bot className="w-4 h-4 text-[#60A5FA]" />
-                <span className="font-semibold text-white">OpenCode AI</span>
+                <span className="font-semibold text-white">StackMatch AI</span>
               </div>
               <div className="p-2.5 rounded-lg bg-[#111827] border border-[#374151] flex items-center gap-2 text-xs">
                 <FileText className="w-4 h-4 text-[#34D399]" />

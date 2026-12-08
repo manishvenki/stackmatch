@@ -329,7 +329,7 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
                     No AI Engineering Plan Generated Yet
                   </h3>
                   <p className="text-xs text-[#687280] mt-0.5 max-w-2xl">
-                    StackMatch does not display default or mock recommendations. Scope your requirements in AI Chat or generate a live, project-specific technology stack, architecture, and roadmap now.
+                    Start in AI Scoping Chat or generate a complete, project-specific technology stack, architecture, and delivery roadmap for your concept.
                   </p>
                 </div>
               </div>
@@ -1389,7 +1389,7 @@ export const ProjectOverviewPage: React.FC<ProjectOverviewPageProps> = ({
                   AI Generation History & Plan Versions
                 </h2>
                 <p className="text-xs text-[#687280]">
-                  Audit log of live OpenCode AI requests, models used, token usage, and preserved plan versions (Current: v{planVersion || 1}).
+                  History of AI plan generations, updates, and preserved plan versions (Current: v{planVersion || 1}).
                 </p>
               </div>
               {onGeneratePlan && project.id !== 'proj_college_food_01' && (

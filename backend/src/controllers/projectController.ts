@@ -245,7 +245,13 @@ export const analyzeIdea = async (req: AuthenticatedRequest, res: Response) => {
   });
 
   const abortController = new AbortController();
+  let timedOutByServerBudget = false;
+  const budgetTimer = setTimeout(() => {
+    timedOutByServerBudget = true;
+    abortController.abort();
+  }, 48000);
   res.on('close', () => {
+    clearTimeout(budgetTimer);
     if (!res.writableEnded) abortController.abort();
   });
 
@@ -292,13 +298,24 @@ export const analyzeIdea = async (req: AuthenticatedRequest, res: Response) => {
       },
     });
   } catch (err: any) {
+    const effectiveErr =
+      timedOutByServerBudget && err instanceof AiServiceError && err.code === 'AI_ABORTED'
+        ? new AiServiceError(
+            'AI_TIMEOUT',
+            'Idea analysis exceeded the serverless time budget. Please retry.',
+            504,
+            true
+          )
+        : err;
     await store.updateAiGenerationRecord(generation.id, {
-      status: err instanceof AiServiceError && err.code === 'AI_ABORTED' ? 'cancelled' : 'failed',
-      error: err?.message || 'Failed to analyze idea.',
-      errorCode: err instanceof AiServiceError ? err.code : 'AI_UNAVAILABLE',
+      status: effectiveErr instanceof AiServiceError && effectiveErr.code === 'AI_ABORTED' ? 'cancelled' : 'failed',
+      error: effectiveErr?.message || 'Failed to analyze idea.',
+      errorCode: effectiveErr instanceof AiServiceError ? effectiveErr.code : 'AI_UNAVAILABLE',
       completedAt: new Date().toISOString(),
     });
-    return sendAiError(res, err, 'Failed to analyze idea.');
+    return sendAiError(res, effectiveErr, 'Failed to analyze idea.');
+  } finally {
+    clearTimeout(budgetTimer);
   }
 };
 
@@ -426,7 +443,16 @@ export const generatePlan = async (req: AuthenticatedRequest, res: Response) => 
     }));
 
   const abortController = new AbortController();
+  let timedOutByServerBudget = false;
+  const budgetTimer =
+    step !== 'full'
+      ? setTimeout(() => {
+          timedOutByServerBudget = true;
+          abortController.abort();
+        }, 48000)
+      : null;
   res.on('close', () => {
+    if (budgetTimer) clearTimeout(budgetTimer);
     if (!res.writableEnded) abortController.abort();
   });
 
@@ -875,13 +901,25 @@ export const generatePlan = async (req: AuthenticatedRequest, res: Response) => 
       },
     });
   } catch (err: any) {
+    if (budgetTimer) clearTimeout(budgetTimer);
+    const effectiveErr =
+      timedOutByServerBudget && err instanceof AiServiceError && err.code === 'AI_ABORTED'
+        ? new AiServiceError(
+            'AI_TIMEOUT',
+            `Plan generation step "${step}" exceeded the serverless time budget. Please retry.`,
+            504,
+            true
+          )
+        : err;
     await store.updateAiGenerationRecord(generation.id, {
-      status: err instanceof AiServiceError && err.code === 'AI_ABORTED' ? 'cancelled' : 'failed',
-      error: err?.message || 'Failed to synthesize project plan.',
-      errorCode: err instanceof AiServiceError ? err.code : 'AI_UNAVAILABLE',
+      status: effectiveErr instanceof AiServiceError && effectiveErr.code === 'AI_ABORTED' ? 'cancelled' : 'failed',
+      error: effectiveErr?.message || 'Failed to synthesize project plan.',
+      errorCode: effectiveErr instanceof AiServiceError ? effectiveErr.code : 'AI_UNAVAILABLE',
       completedAt: new Date().toISOString(),
     });
-    return sendAiError(res, err, 'Failed to synthesize project plan.');
+    return sendAiError(res, effectiveErr, 'Failed to synthesize project plan.');
+  } finally {
+    if (budgetTimer) clearTimeout(budgetTimer);
   }
 };
 
@@ -923,7 +961,13 @@ export const regenerateSection = async (req: AuthenticatedRequest, res: Response
   });
 
   const abortController = new AbortController();
+  let timedOutByServerBudget = false;
+  const budgetTimer = setTimeout(() => {
+    timedOutByServerBudget = true;
+    abortController.abort();
+  }, 48000);
   res.on('close', () => {
+    clearTimeout(budgetTimer);
     if (!res.writableEnded) abortController.abort();
   });
 
@@ -1016,6 +1060,7 @@ export const regenerateSection = async (req: AuthenticatedRequest, res: Response
       completedAt: new Date().toISOString(),
     });
 
+    clearTimeout(budgetTimer);
     return res.json({
       success: true,
       data: {
@@ -1026,13 +1071,23 @@ export const regenerateSection = async (req: AuthenticatedRequest, res: Response
       },
     });
   } catch (err: any) {
+    clearTimeout(budgetTimer);
+    const effectiveErr =
+      timedOutByServerBudget && err instanceof AiServiceError && err.code === 'AI_ABORTED'
+        ? new AiServiceError(
+            'AI_TIMEOUT',
+            `Regenerating ${section} exceeded the serverless time budget. Please retry.`,
+            504,
+            true
+          )
+        : err;
     await store.updateAiGenerationRecord(generation.id, {
-      status: 'failed',
-      error: err?.message || `Failed to regenerate ${section}.`,
-      errorCode: err instanceof AiServiceError ? err.code : 'AI_UNAVAILABLE',
+      status: effectiveErr instanceof AiServiceError && effectiveErr.code === 'AI_ABORTED' ? 'cancelled' : 'failed',
+      error: effectiveErr?.message || `Failed to regenerate ${section}.`,
+      errorCode: effectiveErr instanceof AiServiceError ? effectiveErr.code : 'AI_UNAVAILABLE',
       completedAt: new Date().toISOString(),
     });
-    return sendAiError(res, err, `Failed to regenerate ${section}.`);
+    return sendAiError(res, effectiveErr, `Failed to regenerate ${section}.`);
   }
 };
 

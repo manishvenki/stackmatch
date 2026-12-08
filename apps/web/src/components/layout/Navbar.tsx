@@ -163,7 +163,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Contextual Workspace Status Indicator */}
             <div className="flex items-center gap-2 px-3 py-1 bg-[#F9FAFB] rounded-full border border-[#E5E7EB] text-xs text-[#687280]">
               <Sparkles className="w-3.5 h-3.5 text-[#2563EB]" aria-hidden="true" />
-              <span className="font-medium text-[#374151]">OpenCode Live AI Studio</span>
+              <span className="font-medium text-[#374151]">AI Planning Studio</span>
             </div>
           </div>
         )}

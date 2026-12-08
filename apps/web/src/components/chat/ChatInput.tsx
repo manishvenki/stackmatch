@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { ArrowUp, Paperclip, Loader2 } from 'lucide-react';
+import { ArrowUp, Loader2 } from 'lucide-react';
 
 export interface ChatInputProps {
   onSend: (message: string) => void;
@@ -63,16 +63,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
 
   return (
     <div className="w-full bg-white border border-[#D1D5DB] rounded-2xl p-2 shadow-subtle focus-within:border-[#111827] focus-within:ring-1 focus-within:ring-[#111827] transition-subtle">
-      <div className="flex items-end gap-2 px-1">
-        {/* Attachment placeholder */}
-        <button
-          type="button"
-          title="Attach document or reference (Coming Soon)"
-          className="p-2 text-[#9CA3AF] hover:text-[#374151] rounded-lg transition-subtle cursor-pointer shrink-0"
-        >
-          <Paperclip className="w-4 h-4" />
-        </button>
-
+      <div className="flex items-end gap-2 px-1.5">
         {/* Text Area */}
         <textarea
           ref={textareaRef}

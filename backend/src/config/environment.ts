@@ -21,6 +21,10 @@ export const config = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
   publicStackMatchUrl: process.env.PUBLIC_STACKMATCH_URL || 'https://stackmatch-frontend.vercel.app',
+  allowedOrigins: (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((u) => u.trim().replace(/\/+$/, ''))
+    .filter(Boolean),
   aiProvider: (process.env.AI_PROVIDER || 'opencode').trim(),
   aiApiKey: (
     process.env.OPENCODE_API_KEY ||

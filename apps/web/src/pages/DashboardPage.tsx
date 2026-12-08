@@ -108,7 +108,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         <div className="bg-white rounded-2xl border border-[#E5E7EB] p-6 sm:p-8 shadow-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-[#687280]">StackMatch Intelligence Hub</span>
+              <span className="text-xs font-semibold text-[#687280]">Workspace Overview</span>
               <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#16A34A]" />
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111827] tracking-tight">
@@ -132,7 +132,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </div>
         </div>
 
-        {/* Real Summary Bar (100% DB-backed metrics) */}
+        {/* Summary Bar */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className="bg-white p-4 rounded-xl border border-[#E5E7EB] shadow-2xs">
             <span className="text-[11px] font-semibold text-[#687280] block">Active Projects</span>
@@ -161,7 +161,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           <div className="bg-white p-4 rounded-xl border border-[#E5E7EB] shadow-2xs">
             <span className="text-[11px] font-semibold text-[#687280] block">AI Engine</span>
             <span className="text-sm font-bold text-[#16A34A] mt-2 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-[#16A34A]" aria-hidden="true" /> OpenCode Live AI
+              <span className="w-2 h-2 rounded-full bg-[#16A34A]" aria-hidden="true" /> StackMatch AI Active
             </span>
           </div>
         </div>

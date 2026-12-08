@@ -66,41 +66,49 @@ export const createApp = (): Express => {
     next();
   });
 
-  // Lazy database connection middleware for serverless invocations
-  app.use(async (req, res, next) => {
-    try {
-      await ensureDatabaseConnected();
-    } catch (_) {}
-    next();
-  });
+  // Production CORS Configuration (executed BEFORE database and route middleware)
+  const normalizeOrigin = (url: string): string => url.trim().replace(/\/+$/, '');
 
-  // Production CORS Configuration
-  const allowedOrigins = [
-    'https://stackmatch-si37-jeb7mtz42-its2muchprojects.vercel.app',
-    'https://stackmatch-si37.vercel.app',
-    'https://stackmatch-six.vercel.app',
-    'https://stackmatch.vercel.app',
-    'http://localhost:5173',
-    'http://localhost:5174',
-    'http://localhost:3000',
-    'http://127.0.0.1:5173',
-    'http://127.0.0.1:5174',
-    ...(config.clientUrl ? config.clientUrl.split(',').map((u) => u.trim()) : [])
-  ];
+  const allowedOrigins = Array.from(
+    new Set(
+      [
+        'https://stackmatch-frontend.vercel.app',
+        'https://stackmatch-six.vercel.app',
+        'https://stackmatch.vercel.app',
+        'https://stackmatch-si37.vercel.app',
+        'https://stackmatch-si37-jeb7mtz42-its2muchprojects.vercel.app',
+        ...(config.publicStackMatchUrl ? [config.publicStackMatchUrl] : []),
+        ...(config.clientUrl ? config.clientUrl.split(',') : []),
+        ...(config.allowedOrigins || []),
+        ...(config.nodeEnv !== 'production'
+          ? [
+              'http://localhost:5173',
+              'http://localhost:5174',
+              'http://localhost:3000',
+              'http://127.0.0.1:5173',
+              'http://127.0.0.1:5174',
+            ]
+          : []),
+      ]
+        .map(normalizeOrigin)
+        .filter(Boolean)
+    )
+  );
 
-  const isOriginAllowed = (origin: string): boolean => {
+  const isOriginAllowed = (rawOrigin: string): boolean => {
+    const origin = normalizeOrigin(rawOrigin);
     if (allowedOrigins.includes(origin)) {
       return true;
     }
-    // Allow Vercel preview deployments for StackMatch
-    if (
-      (origin.startsWith('https://stackmatch-') || origin.startsWith('https://stackmatch.')) &&
-      origin.endsWith('.vercel.app')
-    ) {
+    // Allow StackMatch Vercel preview deployments
+    if (/^https:\/\/stackmatch-[a-z0-9-]+\.vercel\.app$/i.test(origin)) {
       return true;
     }
-    // Allow localhost with any port in local development
-    if (/^https?:\/\/localhost(:\d+)?$/.test(origin) || /^https?:\/\/127\.0\.0\.1(:\d+)?$/.test(origin)) {
+    // Allow localhost with any port strictly outside production
+    if (
+      config.nodeEnv !== 'production' &&
+      (/^https?:\/\/localhost(:\d+)?$/i.test(origin) || /^https?:\/\/127\.0\.0\.1(:\d+)?$/i.test(origin))
+    ) {
       return true;
     }
     return false;
@@ -108,7 +116,7 @@ export const createApp = (): Express => {
 
   const corsOptions: cors.CorsOptions = {
     origin: (origin, callback) => {
-      // Allow requests with no origin (like mobile apps, curl, server-to-server, or Postman)
+      // Allow requests with no origin (mobile clients, curl, server-to-server)
       if (!origin) {
         return callback(null, true);
       }
@@ -122,13 +130,37 @@ export const createApp = (): Express => {
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin', 'Idempotency-Key'],
     exposedHeaders: ['Content-Range', 'X-Content-Range'],
     maxAge: 86400,
-    optionsSuccessStatus: 204
+    optionsSuccessStatus: 204,
   };
 
-  // CORS middleware before any API routes
+  // Ensure Vary: Origin and consistent CORS headers even if an early error occurs
+  app.use((req, res, next) => {
+    res.setHeader('Vary', 'Origin');
+    (res as any).__applyCorsForError = () => {
+      const origin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+      if (origin && isOriginAllowed(origin)) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Access-Control-Allow-Credentials', 'true');
+        res.setHeader('Vary', 'Origin');
+      }
+    };
+    next();
+  });
+
+  // Global CORS + fast OPTIONS preflight BEFORE database initialization & routes
   app.use(cors(corsOptions));
-  // Explicitly handle OPTIONS preflight requests for all endpoints
   app.options('*', cors(corsOptions));
+
+  // Lazy database connection middleware (skipped for preflight OPTIONS)
+  app.use(async (req, res, next) => {
+    if (req.method === 'OPTIONS') {
+      return next();
+    }
+    try {
+      await ensureDatabaseConnected();
+    } catch (_) {}
+    next();
+  });
 
   app.use(express.json({ limit: '5mb' }));
   app.use(express.urlencoded({ extended: true }));
@@ -227,6 +259,9 @@ export const createApp = (): Express => {
 
   // 404 Catch-all
   app.use((req, res) => {
+    if (typeof (res as any).__applyCorsForError === 'function') {
+      (res as any).__applyCorsForError();
+    }
     res.status(404).json({
       success: false,
       error: `Route not found: ${req.method} ${req.originalUrl}`

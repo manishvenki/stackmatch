@@ -494,7 +494,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center mb-4">
                   <Cpu className="w-5 h-5" />
                 </div>
-                <h4 className="text-base font-bold text-[#111827]">OpenCode AI Stack Reasoning</h4>
+                <h4 className="text-base font-bold text-[#111827]">AI Technology Stack Reasoning</h4>
                 <p className="text-xs text-[#687280] leading-relaxed mt-1.5">
                   Live AI evaluations comparing frontend, backend, database, auth, cloud, and DevOps technologies with trade-offs tailored to your requirements.
                 </p>

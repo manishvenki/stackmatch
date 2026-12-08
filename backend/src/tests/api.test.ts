@@ -62,9 +62,48 @@ const runTests = async () => {
   };
 
   try {
-    // 1. Health check
+    // 1. Health check & CORS preflight/error header checks
     const health = await request('GET', '/api/v1/health');
     assert(health.status === 200 && health.data?.status === 'ok', 'GET /api/v1/health returns 200 OK');
+
+    const corsPreflight = await fetch(`${baseUrl}/api/v1/projects/proj_test/regenerate-section`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://stackmatch-frontend.vercel.app',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'authorization,content-type',
+      },
+    });
+    assert(
+      corsPreflight.status === 204 &&
+        corsPreflight.headers.get('access-control-allow-origin') === 'https://stackmatch-frontend.vercel.app' &&
+        corsPreflight.headers.get('access-control-allow-credentials') === 'true' &&
+        Boolean(corsPreflight.headers.get('vary')?.includes('Origin')),
+      'OPTIONS /api/v1/projects/:id/regenerate-section returns 204 with production CORS headers'
+    );
+
+    const corsErrCheck = await fetch(`${baseUrl}/api/v1/projects/proj_test/regenerate-section`, {
+      method: 'POST',
+      headers: {
+        Origin: 'https://stackmatch-frontend.vercel.app',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ section: 'requirements' }),
+    });
+    assert(
+      corsErrCheck.status === 401 &&
+        corsErrCheck.headers.get('access-control-allow-origin') === 'https://stackmatch-frontend.vercel.app',
+      'POST /api/v1/projects/:id/regenerate-section error response retains Access-Control-Allow-Origin'
+    );
+
+    const corsDenied = await fetch(`${baseUrl}/api/v1/projects`, {
+      method: 'GET',
+      headers: { Origin: 'https://malicious-attacker-domain.com' },
+    });
+    assert(
+      !corsDenied.headers.get('access-control-allow-origin'),
+      'Unapproved external Origin does not receive Access-Control-Allow-Origin'
+    );
 
     // 2. Register user (Workflow A: unverified account, NO JWT session issued until verified)
     const testFounderEmail = `founder_${Date.now()}@example.com`;

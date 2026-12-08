@@ -580,7 +580,7 @@ export const OnboardingStepperPage: React.FC<OnboardingStepperPageProps> = ({
               {isCompletedSuccess && (
                 <div className="p-4 rounded-xl bg-[#DCFCE7] border border-[#BBF7D0] flex items-center gap-2.5 text-xs text-[#166534] font-semibold animate-in fade-in">
                   <CheckCircle2 className="w-5 h-5 text-[#16A34A]" />
-                  <span>Onboarding preferences saved to MongoDB! Redirecting to workspace...</span>
+                  <span>Preferences saved! Redirecting to your workspace...</span>
                 </div>
               )}
             </div>

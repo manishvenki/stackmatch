@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, AlertCircle, Sparkles, CheckCircle2 } from 'lucide-react';
+import { Eye, EyeOff, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { Input } from '../ui/Input';
 import { Button } from '../ui/Button';
@@ -97,14 +97,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  const handleUseDemo = () => {
-    setEmail('demo@stackmatch.dev');
-    setPassword('password123');
-    setName('Alex Rivera');
-    setMode('login');
-    setError(null);
-  };
-
   return (
     <Modal
       isOpen={isOpen}
@@ -149,23 +141,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             Create Account
           </button>
         </div>
-
-        {/* Demo Fast Login Helper */}
-        {mode === 'login' && (
-          <div className="p-2.5 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-between text-xs text-[#1E40AF]">
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-3.5 h-3.5 text-[#2563EB]" />
-              <span className="font-medium">Testing as Founder?</span>
-            </div>
-            <button
-              type="button"
-              onClick={handleUseDemo}
-              className="text-xs font-bold text-[#2563EB] hover:underline cursor-pointer"
-            >
-              Fill Demo Credentials
-            </button>
-          </div>
-        )}
 
         {/* Verification Pending State */}
         {verificationPendingEmail && (

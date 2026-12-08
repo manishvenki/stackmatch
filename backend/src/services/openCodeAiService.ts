@@ -37,6 +37,7 @@ export interface ChatCompletionOptions {
   temperature?: number;
   maxTokens?: number;
   timeoutMs?: number;
+  maxAttempts?: number;
   signal?: AbortSignal;
   enableThinking?: boolean;
 }
@@ -254,7 +255,7 @@ export class OpenCodeAiService {
     const model = (options.model || this.getPrimaryModel()).trim();
     const provider = this.getProviderName();
     const timeoutMs = options.timeoutMs || config.opencodeTimeoutMs || 45000;
-    const maxAttempts = 2;
+    const maxAttempts = Math.max(1, options.maxAttempts ?? 2);
 
     let lastError: AiServiceError | null = null;
 
@@ -491,12 +492,16 @@ export class OpenCodeAiService {
       { role: 'user', content: params.userPrompt },
     ];
 
+    const startedAt = Date.now();
+    const overallBudgetMs = params.timeoutMs || config.opencodeTimeoutMs || 45000;
+
     const first = await this.chatCompletion({
       messages,
       model: params.model,
       temperature: params.temperature ?? 0.25,
       maxTokens: params.maxTokens ?? 3200,
-      timeoutMs: params.timeoutMs,
+      timeoutMs: overallBudgetMs,
+      maxAttempts: 1,
       signal: params.signal,
     });
 
@@ -510,7 +515,18 @@ export class OpenCodeAiService {
         provider: first.provider,
       };
     } catch (firstErr: any) {
-      // Controlled single repair attempt using the exact validation/parse error
+      const elapsedMs = Date.now() - startedAt;
+      const remainingMs = overallBudgetMs - elapsedMs;
+      if (remainingMs < 10000) {
+        throw new AiServiceError(
+          'AI_MALFORMED_RESPONSE',
+          `AI response failed structured validation: ${firstErr?.message || 'Invalid JSON format'}`,
+          502,
+          true
+        );
+      }
+
+      // Controlled single repair attempt bounded strictly inside the remaining timeout budget
       const repair = await this.chatCompletion({
         messages: [
           ...messages,
@@ -523,7 +539,8 @@ export class OpenCodeAiService {
         model: params.model,
         temperature: 0.15,
         maxTokens: params.maxTokens ?? 3200,
-        timeoutMs: params.timeoutMs,
+        timeoutMs: remainingMs,
+        maxAttempts: 1,
         signal: params.signal,
       });
 

@@ -32,8 +32,8 @@ export const FeaturesPage: React.FC<FeaturesPageProps> = ({
     {
       icon: MessageSquare,
       title: 'AI Discussion Studio',
-      badge: 'Live SSE Stream',
-      description: 'Engage in natural-language architectural scoping powered by live OpenCode AI inference. The studio streams contextual guidance and extracts requirements, constraints, and target users directly from your prompt.',
+      badge: 'Real-Time Streaming',
+      description: 'Engage in natural-language architectural scoping powered by StackMatch AI. The studio streams contextual guidance and extracts requirements, constraints, and target users directly from your prompt.',
     },
     {
       icon: FileText,
@@ -44,7 +44,7 @@ export const FeaturesPage: React.FC<FeaturesPageProps> = ({
     {
       icon: Cpu,
       title: 'Technology Stack Recommendation',
-      badge: 'Live AI Inference',
+      badge: 'Smart Analysis',
       description: 'Receive dynamic frontend, backend, database, authentication, cloud, and DevOps recommendations complete with pros, limitations, complexity, cost considerations, and vector brand logos.',
     },
     {
@@ -79,9 +79,9 @@ export const FeaturesPage: React.FC<FeaturesPageProps> = ({
     },
     {
       icon: Database,
-      title: 'MongoDB Cloud Persistence',
+      title: 'Cloud Workspace Persistence',
       badge: 'Persistent Storage',
-      description: 'Every project idea, user onboarding preference, chat turn, and generated blueprint is safely isolated by user ID and persisted directly in MongoDB.',
+      description: 'Every project idea, user onboarding preference, chat turn, and generated blueprint is safely isolated by user ID and saved in your private cloud workspace.',
     },
   ];
 
@@ -128,7 +128,7 @@ export const FeaturesPage: React.FC<FeaturesPageProps> = ({
 
                 <div className="pt-6 border-t border-[#F3F4F6] mt-4 flex items-center gap-1.5 text-xs font-semibold text-[#16A34A]">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Verified Production Capability</span>
+                  <span>Included in Workspace</span>
                 </div>
               </div>
             );

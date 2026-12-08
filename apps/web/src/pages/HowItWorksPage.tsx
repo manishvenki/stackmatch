@@ -33,13 +33,13 @@ export const HowItWorksPage: React.FC<HowItWorksPageProps> = ({
       icon: UserPlus,
       title: 'Create Your Account & Calibrate Onboarding',
       desc: 'Sign up in seconds and complete a guided 8-step onboarding flow. StackMatch learns your technical background, target platform interests, and goals to personalize planning recommendations.',
-      deliverable: 'Calibrated User Persona & MongoDB Account',
+      deliverable: 'Calibrated Workspace Profile',
     },
     {
       number: '02',
       icon: MessageSquare,
       title: 'Describe Your Idea in Natural Words',
-      desc: 'Open the AI Discussion Studio and describe your product naturally. StackMatch streams live OpenCode AI scoping responses, identifies missing information vs. assumptions, and structures problem statements.',
+      desc: 'Open the AI Discussion Studio and describe your product naturally. StackMatch streams live AI scoping responses, identifies missing information vs. assumptions, and structures problem statements.',
       deliverable: 'Structured Product Definition & User Roles',
     },
     {

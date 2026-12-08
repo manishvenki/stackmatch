@@ -683,7 +683,7 @@ function AppContent() {
         id: `msg_${Date.now()}`,
         projectId: activeProject.id,
         role: 'assistant',
-        content: `Live AI engineering plan & report generated and persisted (v${plan?.version || 1})!\n\n• Model: ${plan?.generation?.model || 'OpenCode AI'}\n• Requirements: ${plan?.requirements?.length || 0} tailored items • Stack: ${plan?.technologies?.length || 0} evaluated technologies\n• Report status: Saved & ${plan?.emailDelivery?.delivered ? `email notification sent to ${currentUser?.email}` : 'ready in your workspace'}.\n\nOpening your Project Overview now...`,
+        content: `Live AI engineering plan & report generated and saved (v${plan?.version || 1})!\n\n• Model: ${plan?.generation?.model || 'StackMatch AI'}\n• Requirements: ${plan?.requirements?.length || 0} tailored items • Stack: ${plan?.technologies?.length || 0} evaluated technologies\n• Report status: Saved & ${plan?.emailDelivery?.delivered ? `email notification sent to ${currentUser?.email}` : 'ready in your workspace'}.\n\nOpening your Project Overview now...`,
         timestamp: new Date().toISOString(),
         metadata: {
           stage: 'finalize',
@@ -735,7 +735,7 @@ function AppContent() {
     const controller = new AbortController();
     planAbortRef.current = controller;
     setRegeneratingSection(section);
-    setPlanGenerationStage(`Regenerating ${section} with live OpenCode AI...`);
+    setPlanGenerationStage(`Regenerating ${section} with StackMatch AI...`);
     try {
       const res = await api.regenerateSection(activeProject.id, section, undefined, controller.signal);
       if (res) {
@@ -757,7 +757,7 @@ function AppContent() {
         showToast({
           type: 'success',
           title: `Updated ${section} (v${res.version})`,
-          message: 'Previous version archived safely. New AI output saved to database.',
+          message: 'Previous version archived safely. Updated plan saved to your workspace.',
         });
       }
     } catch (err: any) {
