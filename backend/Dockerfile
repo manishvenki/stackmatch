@@ -60,4 +60,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 WORKDIR /app/backend
 
 # Execute compiled Express server
-CMD ["node", "dist/backend/src/server.js"]
+CMD ["node", "dist/server.js"]

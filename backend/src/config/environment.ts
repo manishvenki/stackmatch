@@ -7,11 +7,17 @@ dotenv.config({ path: path.resolve(process.cwd(), '../.env') });
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
+const nodeEnv = process.env.NODE_ENV || 'development';
+const rawJwtSecret = (process.env.JWT_SECRET || '').trim();
+if (nodeEnv === 'production' && !rawJwtSecret) {
+  throw new Error('FATAL: JWT_SECRET environment variable must be configured in production.');
+}
+
 export const config = {
   port: parseInt(process.env.PORT || '5000', 10),
-  nodeEnv: process.env.NODE_ENV || 'development',
+  nodeEnv,
   mongodbUri: (process.env.MONGODB_URI || '').trim(),
-  jwtSecret: process.env.JWT_SECRET || 'stackmatch-super-secret-jwt-key-2026',
+  jwtSecret: rawJwtSecret || 'stackmatch-dev-only-jwt-secret-2026',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
   publicStackMatchUrl: process.env.PUBLIC_STACKMATCH_URL || 'https://stackmatch-frontend.vercel.app',

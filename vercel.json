@@ -1,9 +1,0 @@
-{
-  "version": 2,
-  "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": "/backend/src/app.ts?__route=/$1"
-    }
-  ]
-}

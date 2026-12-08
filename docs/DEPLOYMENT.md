@@ -6,10 +6,16 @@ StackMatch supports serverless cloud deployment via **Vercel** (`stackmatch-back
 
 ## 1. Vercel Production Architecture
 
-| Project | Root Directory | URL | Config File |
-| :--- | :--- | :--- | :--- |
-| Backend API (`stackmatch-backend`) | `backend` | `https://stackmatch-backend.vercel.app` | `backend/vercel.json` |
-| Frontend SPA (`stackmatch-frontend`) | `apps/web` | `https://stackmatch-frontend.vercel.app` | `apps/web/vercel.json` |
+| Project | Project ID | Root Directory | URL | Config File |
+| :--- | :--- | :--- | :--- | :--- |
+| Backend API (`stackmatch-backend`) | `prj_HL1mcRIklP2cgG4g5zuIbojnejLl` | `backend` | `https://stackmatch-backend.vercel.app` | `backend/vercel.json` |
+| Frontend SPA (`stackmatch-frontend`) | `prj_nnEaOExl69AVAMjpwnAia6gFi08f` | `apps/web` | `https://stackmatch-frontend.vercel.app` | `apps/web/vercel.json` |
+
+### Frontend SPA Configuration (`apps/web/vercel.json`)
+- Framework preset: `"framework": "vite"`
+- Build & Output: `"buildCommand": "npm run build"`, `"outputDirectory": "dist"`
+- SPA Rewrites: `/(.*)` -> `/index.html`
+- Required public variable: `VITE_API_BASE_URL=https://stackmatch-backend.vercel.app/api/v1`
 
 ### Backend Serverless Configuration (`backend/vercel.json`)
 - Entrypoint: `backend/api/index.ts` re-exporting Express `app`

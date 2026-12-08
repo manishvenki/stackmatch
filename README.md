@@ -260,7 +260,13 @@ See [docs/TESTING.md](docs/TESTING.md) for suite breakdowns and coverage notes.
 
 ## Docker & Deployment
 
-- **Vercel Production:** Deployed as dual projects (`stackmatch-backend` with `maxDuration: 60` + `stackmatch-frontend` SPA). See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+| Target | Host / URL | Configuration |
+| :--- | :--- | :--- |
+| **Production Frontend** | `https://stackmatch-frontend.vercel.app` | `apps/web/vercel.json` (`framework: vite`, `outputDirectory: dist`) |
+| **Production Backend API** | `https://stackmatch-backend.vercel.app/api/v1` | `backend/vercel.json` (`api/index.ts`, `maxDuration: 60`) |
+| **Backend Health Check** | `https://stackmatch-backend.vercel.app/api/v1/health` | Verified DB, SMTP, & optional `?verifyAi=true` diagnostics |
+
+- **Vercel Production:** Deployed as dual projects (`stackmatch-backend` + `stackmatch-frontend`). See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 - **Docker Compose:** Build and run containers locally with:
   ```bash
   docker compose up --build -d
